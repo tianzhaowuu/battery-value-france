@@ -16,7 +16,12 @@
 
 - Verified and documented in `docs/assumptions.md`: 15-min day-ahead MTU from delivery day 2025-10-01; ENTSO-E API access procedure; Energy-Charts FR prices work without a key (DST days 23/25 periods confirmed) but can be slow.
 
+- `docs/model.md` agreed with defaults (SOC 0–100%, degradation cost on charge + discharge throughput, no cycle cap). Degradation cost temporarily 0 until a sourced value is found.
+- Implemented `timeutils.py`, `battery.py` (LP/MILP), `data.py` (Energy-Charts, monthly cache); 23 tests pass.
+- Downloaded FR prices 2023-01-01 to 2025-11-30 (29,955 values, no NaN or duplicates; all 1,065 days complete).
+- `scripts/compare_lp_milp.py` → `results/lp_vs_milp_by_year.csv`. Every simultaneous charge/discharge period in the LP is at a negative price or exactly 0 €/MWh; the 17 at 0 €/MWh are ties (no gain), not real burning.
+
 **Next**
-- User: register on ENTSO-E Transparency Platform and request API access by email.
-- Write `docs/model.md` (phase 1 battery model) and discuss before coding.
-- Downloader with caching (Energy-Charts first, ENTSO-E once the key arrives).
+- ENTSO-E API access request (handled via project chat); switch the primary source when the key arrives.
+- Source a default degradation cost and record it in `assumptions.md`.
+- Strategies (perfect foresight, persistence, rule-based) with the information-set / gate-closure test; backtest script.
