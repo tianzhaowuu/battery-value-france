@@ -14,6 +14,9 @@
 
 - Initial commit pushed to the public repo `tianzhaowuu/battery-value-france` (author: Tianzhao Wu, GitHub noreply email).
 
+- Verified and documented in `docs/assumptions.md`: 15-min day-ahead MTU from delivery day 2025-10-01; ENTSO-E API access procedure; Energy-Charts FR prices work without a key (DST days 23/25 periods confirmed) but can be slow.
+
 **Next**
-- Verify the ENTSO-E API access procedure and the 15-minute day-ahead go-live date; test Energy-Charts as a fallback price source.
-- Write `docs/model.md` (phase 1 battery model).
+- User: register on ENTSO-E Transparency Platform and request API access by email.
+- Write `docs/model.md` (phase 1 battery model) and discuss before coding.
+- Downloader with caching (Energy-Charts first, ENTSO-E once the key arrives).
