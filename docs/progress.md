@@ -37,7 +37,22 @@
 - Figures (`scripts/make_figures.py` → `results/fig_*.png`) and README with key numbers, method, assumptions, limitations and reproduce commands. Phase 1 pushed to GitHub.
 - Fixed a crash: numpy matrix products crashed with MKL 2026 on this machine (Windows fatal exception 0xc06d007f); switched the env to OpenBLAS and pinned it in `environment.yml`. Solver results are unaffected (HiGHS does not use numpy BLAS).
 
+
+## 2026-12-01 — Session 1 (cont.): phase 1 extensions
+
+**Done**
+- Extended data to 2026-11-30 (Energy-Charts has no prices for 2026-11-21; that day and the next are skipped).
+- Math for three extensions in `docs/model.md`: rolling 48 h horizon with terminal value, greedy pairing heuristic, 15-min vs hourly scheduling.
+- Code + tests (38 pass): `optimise_window`, `run_rolling`, `greedy_schedule`, `scripts/compare_resolution.py`. Tightened HiGHS MIP gap to 1e-7 (default 1e-4 let a test find the greedy beating the "optimal" MILP).
+- Reran everything; README updated with the new results; pushed.
+
+**Findings**
+- Greedy heuristic ≈ persistence MILP (within 1%): with a naive forecast the forecast is the bottleneck.
+- Rolling horizon: +7–15% (perfect foresight) and +9–21% (persistence) vs. fixed 50% at midnight.
+- 15-min vs hourly scheduling (2025-10 to 2026-11): +18% under perfect foresight, only +5.6% with persistence.
+- With 4 €/MWh degradation, LP burning shows up on 4 days in 2026 (deeply negative prices).
+
 **Next**
 - ENTSO-E API access (requested via project chat); switch the primary source when the key arrives and check prices match Energy-Charts.
 - `docs/cv_lines.md` and `docs/interview_notes.md`.
-- Phase 2: price forecasting.
+- Phase 2: price forecasting (and use the rolling horizon in phase 2 backtests).

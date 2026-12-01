@@ -1,7 +1,7 @@
 """Make README figures from results/backtest_daily.csv.
 
 Usage (after run_backtest.py):
-    python scripts/make_figures.py --start 2023-01-01 --end 2025-11-30
+    python scripts/make_figures.py --start 2023-01-01 --end 2026-11-30
 Writes results/fig_cumulative_revenue.png, fig_monthly_revenue.png, fig_typical_day.png.
 """
 
@@ -30,7 +30,7 @@ def pick_example_day(daily: pd.DataFrame) -> pd.Timestamp:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2023-01-01")
-    parser.add_argument("--end", default="2025-11-30")
+    parser.add_argument("--end", default="2026-11-30")
     args = parser.parse_args()
 
     daily = pd.read_csv(RESULTS / "backtest_daily.csv", parse_dates=["day"])

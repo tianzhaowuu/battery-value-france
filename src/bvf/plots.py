@@ -11,9 +11,13 @@ import pandas as pd
 from bvf.battery import DaySchedule
 
 # Categorical slots in fixed order (validated: light surface, CVD-safe).
-COLORS = {"perfect_foresight": "#2a78d6", "persistence": "#eb6834", "rule_based": "#1baf7a"}
-LABELS = {"perfect_foresight": "Perfect foresight", "persistence": "Persistence (D-1 prices)",
-          "rule_based": "Rule-based"}
+COLORS = {"perfect_foresight": "#2a78d6", "persistence": "#eb6834", "greedy": "#1baf7a",
+          "rule_based": "#eda100"}
+LABELS = {"perfect_foresight": "Perfect foresight", "persistence": "Persistence MILP (D-1 prices)",
+          "greedy": "Greedy heuristic (D-1 prices)", "rule_based": "Half-capacity rule (D-1 prices)"}
+# The greedy heuristic tracks persistence within ~1%, so it is left out of
+# the time-series figures to keep them readable (it is in the tables).
+SHOWN = ("perfect_foresight", "persistence", "rule_based")
 SURFACE = "#fcfcfb"
 INK = "#0b0b0b"
 INK_2 = "#52514e"
@@ -42,7 +46,7 @@ def cumulative_revenue(daily: pd.DataFrame, out: Path) -> None:
     """Cumulative settled revenue per strategy, with direct end labels."""
     fig, (ax,) = _figure()
     wide = daily.pivot(index="day", columns="strategy", values="revenue_eur").cumsum() / 1000
-    for name in COLORS:
+    for name in SHOWN:
         s = wide[name]
         ax.plot(s.index, s.to_numpy(), color=COLORS[name], linewidth=2, label=LABELS[name])
         ax.annotate(f"€{s.iloc[-1]:,.0f}k", (s.index[-1], s.iloc[-1]), xytext=(6, 0),
@@ -63,7 +67,7 @@ def monthly_revenue(daily: pd.DataFrame, out: Path) -> None:
     month = pd.to_datetime(daily["day"]).dt.to_period("M").dt.to_timestamp()
     wide = daily.assign(month=month).pivot_table(index="month", columns="strategy",
                                                  values="revenue_eur", aggfunc="sum") / 1000
-    for name in COLORS:
+    for name in SHOWN:
         ax.plot(wide.index, wide[name], color=COLORS[name], linewidth=2, marker="o",
                 markersize=4, label=LABELS[name])
     ax.set_ylabel("Revenue per month (k€ per MW)", color=INK_2, fontsize=9)

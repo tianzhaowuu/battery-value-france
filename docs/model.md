@@ -1,8 +1,8 @@
 # Phase 1 — Battery arbitrage model
 
-**Status: draft for discussion, not yet implemented.**
+**Status: implemented** (`src/bvf/battery.py`). Extensions (rolling horizon, greedy baseline, 15-min vs hourly) are at the end.
 
-One optimisation problem per delivery day $d$, solved independently.
+Base version: one optimisation problem per delivery day $d$, solved independently.
 
 ## Sets and time
 
@@ -90,3 +90,50 @@ What we will measure on real data:
 4. No grid fees, taxes or auxiliary consumption.
 5. Settlement: the schedule is chosen on the strategy's price $\lambda_t$ and paid at the actual day-ahead price $\pi_t$:
    $$\text{revenue}_d = \sum_t \pi_t\,(p_t - c_t)\,\Delta t - c^{deg}\sum_t (p_t + c_t)\,\Delta t$$
+
+## Extension A — Rolling horizon with a terminal value of stored energy
+
+**Why.** Fixing SOC at 50% at every midnight forbids carrying energy from a cheap evening into the next morning's peak, and the fixed end point is arbitrary. A rolling horizon lets SOC float across days.
+
+**Decision timing.** At gate closure of day $D$ (D−1 12:00) the bids for $D$ must be final. Day $D-1$ was committed one day earlier, so its schedule, and therefore $e^{\text{start}}_D$ (SOC at 00:00 of $D$), is already known. Nothing about $D+1$ is committed yet.
+
+**Problem solved at gate closure of $D$.** Window $W = T_D \cup T_{D+1}$ (all periods of $D$ and $D+1$, 47–50 hours; 48 h on a normal day). Same variables and constraints as the base model over $W$, with
+
+$$e_0 = e^{\text{start}}_D \quad\text{(no terminal equality)},$$
+
+and objective
+
+$$\max \sum_{t \in W} \lambda_t (p_t - c_t)\Delta t_t \;-\; c^{deg}\sum_{t\in W}(p_t + c_t)\Delta t_t \;+\; v\, e_{|W|}.$$
+
+Only the periods of $D$ are executed (bid); $e^{\text{start}}_{D+1}$ is the planned SOC at the end of $D$. Tomorrow the problem is solved again with new information.
+
+**Price forecast over the window.** Perfect foresight uses actual prices of $D$ and $D+1$ (oracle). Persistence uses D−1 prices for both $D$ and $D+1$: they are the latest prices published before gate closure of $D$, so the information-set check still passes.
+
+**Terminal value.** Energy left at the end of the window is worth what it could be sold for later, net of discharge losses and wear:
+
+$$v = \eta^{d}\,\bar\lambda_{W} - c^{deg}, \qquad \bar\lambda_W = \text{mean forecast price over } W.$$
+
+Without it ($v = 0$) the optimiser empties the battery at the end of every window; with too high a $v$ it never discharges. The terminal value matters less for $D$ the longer the window, which is why the window extends a full day beyond $D$. The first day starts at 50%.
+
+## Extension B — Greedy pairing heuristic (stronger rule-based baseline)
+
+The original rule moves only half the capacity once a day. The greedy baseline uses the full capacity and stays SOC-feasible by construction, without an optimiser:
+
+1. Start from an empty schedule and the SOC path $e_t = s_0 E$ for all $t$.
+2. List all period pairs $(i, j)$, $i \ne j$, and sort by forecast spread $\eta^{c}\eta^{d}\lambda_j - \lambda_i$, largest first.
+3. For each pair, charge $x$ MW in $i$ and discharge $\eta^{c}\eta^{d}x$ MW in $j$. This stores $\eta^c x\Delta t$ and removes exactly that amount, so the end-of-day SOC is unchanged. $x$ is the largest value that keeps power within $[0, P]$ in both periods, leaves no period both charging and discharging, and keeps $\underline{s}E \le e_t \le \overline{s}E$ between $i$ and $j$ (SOC rises between $i$ and $j$ if $i < j$, falls if $j < i$).
+4. Accept the pair only if its forecast profit per MW charged is positive:
+   $\eta^{c}\eta^{d}\lambda_j - \lambda_i - c^{deg}(1 + \eta^c\eta^d) > 0$; stop at the first pair that fails (later pairs have smaller spreads).
+
+It schedules on the same persistence forecast and returns to 50% SOC, so it is directly comparable to the persistence MILP: the gap between them is the value of optimisation itself.
+
+## Extension C — 15-minute vs. hourly scheduling
+
+Since 2025-10-01 the day-ahead market clears in 15-minute periods. Question: how much of the battery's value comes from the finer resolution?
+
+For each day $D$ from 2025-10-01 on, with actual 15-min prices $\pi_q$:
+
+- **15-min schedule**: base MILP on $\pi_q$ with $\Delta t = 0.25$.
+- **Hourly schedule**: average prices per clock hour (grouped by UTC hour, so DST days work), $\bar\pi_h = \frac14\sum_{q\in h}\pi_q$; solve the base MILP with $\Delta t = 1$; hold the same power over the four quarters of each hour.
+
+Both schedules are settled on the actual 15-min prices $\pi_q$. Because a constant-in-the-hour schedule is also feasible in the 15-min model, the 15-min schedule always earns at least as much under perfect foresight; the difference is the value of 15-min resolution. The same comparison is run with persistence forecasts.

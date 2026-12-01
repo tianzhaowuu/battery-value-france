@@ -1,7 +1,7 @@
 """Compare LP and MILP perfect-foresight revenue and count simultaneous charge/discharge.
 
 Usage:
-    python scripts/compare_lp_milp.py --start 2023-01-01 --end 2025-11-30
+    python scripts/compare_lp_milp.py --start 2023-01-01 --end 2026-11-30
 Writes results/lp_vs_milp_by_year.csv.
 """
 
@@ -39,7 +39,7 @@ def compare_day(prices: pd.Series, dt: float, params: BatteryParams) -> dict[str
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2023-01-01")
-    parser.add_argument("--end", default="2025-11-30")
+    parser.add_argument("--end", default="2026-11-30")
     args = parser.parse_args()
 
     prices = clean_prices(load_energy_charts(args.start, args.end))

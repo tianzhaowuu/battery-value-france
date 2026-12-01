@@ -1,0 +1,3 @@
+strategy,days,revenue_15min_eur,revenue_hourly_eur,gain_eur,gain_pct,revenue_15min_eur_per_mw_year,revenue_hourly_eur_per_mw_year,gain_eur_per_mw_year
+perfect_foresight,424,106084.62,89865.64,16218.98,18.05,91322.85,77360.75,13962.09
+persistence,424,75038.24,71066.64,3971.61,5.59,64596.6,61177.65,3418.95

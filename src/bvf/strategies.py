@@ -64,12 +64,21 @@ def persistence(day: pd.Timestamp, actual: pd.Series, history: pd.Series) -> For
     prev = history[history.index.date == prev_day]
     if prev.empty:
         raise ValueError(f"No prices for {prev_day}")
-    prev_clock = prev.index.hour * 60 + prev.index.minute
-    prev_by_clock = pd.Series(prev.to_numpy(), index=prev_clock).groupby(level=0).first()
-    target_clock = actual.index.hour * 60 + actual.index.minute
-    pos = np.searchsorted(prev_by_clock.index.to_numpy(), target_clock, side="right") - 1
-    values = prev_by_clock.to_numpy()[np.clip(pos, 0, None)]
+    values = map_by_clock(prev, actual.index)
     return Forecast(values, [da_publication_time(pd.Timestamp(prev_day))])
+
+
+def map_by_clock(source: pd.Series, target_index: pd.DatetimeIndex) -> np.ndarray:
+    """Values of `source` (one day) at the same local clock time as `target_index`.
+
+    Each target period takes the latest source period starting at or before
+    the same wall-clock time (handles DST and hourly-to-15-min changes).
+    """
+    src_clock = source.index.hour * 60 + source.index.minute
+    by_clock = pd.Series(source.to_numpy(), index=src_clock).groupby(level=0).first()
+    target_clock = target_index.hour * 60 + target_index.minute
+    pos = np.searchsorted(by_clock.index.to_numpy(), target_clock, side="right") - 1
+    return by_clock.to_numpy()[np.clip(pos, 0, None)]
 
 
 STRATEGIES = {"perfect_foresight": perfect_foresight, "persistence": persistence}
@@ -100,6 +109,49 @@ def rule_based_schedule(forecast: np.ndarray, dt: float, params: BatteryParams) 
     return DaySchedule(charge, discharge, soc, dt, value)
 
 
+def greedy_schedule(forecast: np.ndarray, dt: float, params: BatteryParams) -> DaySchedule:
+    """Greedy pairing heuristic (docs/model.md, extension B).
+
+    Pairs a charge period i with a discharge period j in order of decreasing
+    forecast spread; each pair stores and removes the same energy, so SOC
+    returns to its start value. Volumes are capped by power, by SOC bounds
+    on the path between i and j, and by the no-simultaneous rule.
+    """
+    b = params
+    lam = np.asarray(forecast, dtype=float)
+    n = len(lam)
+    k = b.eta_charge * b.eta_discharge
+    e0 = b.soc_initial_frac * b.energy_mwh
+    e_min, e_max = b.soc_min_frac * b.energy_mwh, b.soc_max_frac * b.energy_mwh
+    margin = k * lam[None, :] - lam[:, None] - b.degradation_cost_eur_per_mwh * (1 + k)
+    np.fill_diagonal(margin, -np.inf)
+    ii, jj = np.nonzero(margin > 0)
+    order = np.argsort(-margin[ii, jj], kind="stable")
+
+    charge, discharge, delta = np.zeros(n), np.zeros(n), np.zeros(n)  # delta: SOC change vs e0
+    for i, j in zip(ii[order], jj[order]):
+        if discharge[i] > 0 or charge[j] > 0:
+            continue
+        x = min(b.power_mw - charge[i], (b.power_mw - discharge[j]) / k)
+        if i < j:
+            room = e_max - e0 - delta[i:j].max()
+        else:
+            room = e0 + delta[j:i].min() - e_min
+        x = min(x, room / (b.eta_charge * dt))
+        if x <= 1e-9:
+            continue
+        charge[i] += x
+        discharge[j] += k * x
+        stored = b.eta_charge * x * dt
+        if i < j:
+            delta[i:j] += stored
+        else:
+            delta[j:i] -= stored
+    value = float(lam @ (discharge - charge) * dt) - b.degradation_cost_eur_per_mwh * float(
+        np.sum(charge + discharge) * dt)
+    return DaySchedule(charge, discharge, e0 + delta, dt, value)
+
+
 def _fill_periods(order: np.ndarray, energy: float, power: float, dt: float, n: int) -> np.ndarray:
     """Allocate `energy` at full power to periods in `order`, last one partial."""
     out = np.zeros(n)
@@ -118,5 +170,8 @@ def schedule(strategy: str, day: pd.Timestamp, actual: pd.Series, history: pd.Se
     if strategy == "rule_based":
         fc = persistence(day, actual, history)
         return rule_based_schedule(fc.prices, dt, params), fc
+    if strategy == "greedy":
+        fc = persistence(day, actual, history)
+        return greedy_schedule(fc.prices, dt, params), fc
     fc = STRATEGIES[strategy](day, actual, history)
     return optimise_day(fc.prices, dt, params, binary=True), fc

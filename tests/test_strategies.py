@@ -95,3 +95,42 @@ def test_backtest_perfect_foresight_is_upper_bound() -> None:
     assert total["perfect_foresight"] >= total["persistence"] - 1e-6
     assert total["perfect_foresight"] >= total["rule_based"] - 1e-6
     assert res.loc[res.strategy != "perfect_foresight", "info_set_ok"].all()
+
+
+# --- Extensions: greedy heuristic and rolling horizon -----------------------
+
+from bvf.backtest import run_rolling  # noqa: E402
+from bvf.battery import optimise_day  # noqa: E402
+from bvf.strategies import greedy_schedule  # noqa: E402
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_greedy_feasible_and_below_milp(seed: int) -> None:
+    rng = np.random.default_rng(seed)
+    prices = rng.normal(60, 40, 96)
+    g = greedy_schedule(prices, 0.25, P)
+    assert g.soc_mwh.min() >= -1e-9
+    assert g.soc_mwh.max() <= P.energy_mwh + 1e-9
+    assert g.soc_mwh[-1] == pytest.approx(P.soc_final_frac * P.energy_mwh)
+    assert g.charge_mw.max() <= P.power_mw + 1e-9 and g.discharge_mw.max() <= P.power_mw + 1e-9
+    assert np.all(np.minimum(g.charge_mw, g.discharge_mw) <= 1e-12)
+    milp = optimise_day(prices, 0.25, P, binary=True)
+    assert milp.objective_eur >= g.objective_eur - 1e-6
+    # uses more than the half-capacity rule on a volatile day
+    assert g.objective_eur >= rule_based_schedule(prices, 0.25, P).objective_eur - 1e-6
+
+
+def test_rolling_soc_continuity_and_info_set() -> None:
+    s = _prices("2024-05-01", "2024-05-10")
+    res = run_rolling(s, P)
+    pers = res[res.strategy == "persistence"]
+    assert pers["info_set_ok"].all()
+    assert res["soc_end_mwh"].between(-1e-9, P.energy_mwh + 1e-9).all()
+
+
+def test_rolling_perfect_foresight_not_worse_than_daily() -> None:
+    s = _prices("2024-05-01", "2024-05-15")
+    rolling = run_rolling(s, P, strategies=("perfect_foresight",))
+    daily = run_backtest(s, P, strategies=("perfect_foresight",))
+    # Same days; rolling can carry energy across midnight, so it should not lose much.
+    assert rolling["revenue_eur"].sum() >= 0.95 * daily["revenue_eur"].sum()

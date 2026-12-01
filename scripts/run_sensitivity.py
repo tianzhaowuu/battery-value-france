@@ -4,7 +4,7 @@ Varies duration (1/2/4 h at 1 MW), round-trip efficiency (85/90/95%) and
 degradation cost (0/2/4/8 EUR/MWh throughput), one parameter at a time.
 
 Usage:
-    python scripts/run_sensitivity.py --start 2023-01-01 --end 2025-11-30
+    python scripts/run_sensitivity.py --start 2023-01-01 --end 2026-11-30
 Writes results/sensitivity.csv.
 """
 
@@ -48,7 +48,7 @@ def run_case(args: tuple[str, str, float, str, str]) -> pd.DataFrame:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2023-01-01")
-    parser.add_argument("--end", default="2025-11-30")
+    parser.add_argument("--end", default="2026-11-30")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
 
