@@ -21,7 +21,15 @@
 - Downloaded FR prices 2023-01-01 to 2025-11-30 (29,955 values, no NaN or duplicates; all 1,065 days complete).
 - `scripts/compare_lp_milp.py` → `results/lp_vs_milp_by_year.csv`. Every simultaneous charge/discharge period in the LP is at a negative price or exactly 0 €/MWh; the 17 at 0 €/MWh are ties (no gain), not real burning.
 
+- Gate closure and publication times verified and documented.
+- `strategies.py` (perfect foresight, D-1 persistence, rule-based), `backtest.py`, `scripts/run_backtest.py` → `results/backtest_*.csv`; 33 tests pass. Information-set check raises if a non-exempt strategy uses data published after gate closure.
+- First backtest (degradation cost 0): persistence captures 71–77% of perfect foresight per year, rule-based 32–34%. Perfect foresight cycles 2.1–2.6 times/day, which is unrealistic without a degradation cost.
+
+**Issues / notes**
+- Rule-based baseline moves only half the capacity (one half-cycle/day) so it is always SOC-feasible; this makes it a weak baseline.
+- 2025 covers Jan–Nov only; yearly €/MW figures are annualised by days covered.
+
 **Next**
 - ENTSO-E API access request (handled via project chat); switch the primary source when the key arrives.
-- Source a default degradation cost and record it in `assumptions.md`.
-- Strategies (perfect foresight, persistence, rule-based) with the information-set / gate-closure test; backtest script.
+- Source a default degradation cost and record it in `assumptions.md`; rerun.
+- Sensitivity (1/2/4 h, 85–95% efficiency, degradation cost levels), figures, README top section.
