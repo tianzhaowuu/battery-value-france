@@ -89,12 +89,14 @@ def rule_based_schedule(forecast: np.ndarray, dt: float, params: BatteryParams) 
     discharge_e = e_half * params.eta_discharge
     charge = _fill_periods(np.argsort(forecast, kind="stable"), charge_e, params.power_mw, dt, n)
     discharge = _fill_periods(np.argsort(-forecast, kind="stable"), discharge_e, params.power_mw, dt, n)
+    wear = params.degradation_cost_eur_per_mwh * (charge_e + discharge_e)
     if np.any((charge > 0) & (discharge > 0)) or (
-        forecast @ discharge < forecast @ charge
+        float(forecast @ (discharge - charge)) * dt <= wear
     ):
         charge = discharge = np.zeros(n)
     soc = e_half + np.cumsum(params.eta_charge * charge * dt - discharge / params.eta_discharge * dt)
-    value = float(forecast @ (discharge - charge) * dt)
+    value = float(forecast @ (discharge - charge) * dt) - params.degradation_cost_eur_per_mwh * float(
+        np.sum(charge + discharge) * dt)
     return DaySchedule(charge, discharge, soc, dt, value)
 
 

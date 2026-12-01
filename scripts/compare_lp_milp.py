@@ -42,12 +42,22 @@ def main() -> None:
     parser.add_argument("--end", default="2025-11-30")
     args = parser.parse_args()
 
-    params = BatteryParams()
     prices = clean_prices(load_energy_charts(args.start, args.end))
-    rows = [{"day": day, **compare_day(p, dt, params)} for day, p, dt in split_days(prices)]
-    daily = pd.DataFrame(rows).set_index("day")
-    daily["year"] = daily.index.year
+    tables = []
+    for deg in (0.0, BatteryParams().degradation_cost_eur_per_mwh):
+        params = BatteryParams(degradation_cost_eur_per_mwh=deg)
+        rows = [{"day": day, **compare_day(p, dt, params)} for day, p, dt in split_days(prices)]
+        tables.append(summarise(pd.DataFrame(rows).set_index("day")).assign(degradation_cost_eur_per_mwh=deg))
+    out = pd.concat(tables).reset_index().set_index(["degradation_cost_eur_per_mwh", "year"])
 
+    RESULTS.mkdir(exist_ok=True)
+    out.round(2).to_csv(RESULTS / "lp_vs_milp_by_year.csv")
+    print(out.round(2).to_string())
+
+
+def summarise(daily: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate the daily LP/MILP comparison by year."""
+    daily = daily.assign(year=daily.index.year)
     by_year = daily.groupby("year").agg(
         days=("lp_eur", "size"),
         days_with_negative_prices=("has_negative_price", "sum"),
@@ -60,10 +70,7 @@ def main() -> None:
     )
     by_year["lp_overstatement_eur"] = by_year["lp_eur"] - by_year["milp_eur"]
     by_year["lp_overstatement_pct"] = 100 * by_year["lp_overstatement_eur"] / by_year["milp_eur"]
-
-    RESULTS.mkdir(exist_ok=True)
-    by_year.round(2).to_csv(RESULTS / "lp_vs_milp_by_year.csv")
-    print(by_year.round(2).to_string())
+    return by_year
 
 
 if __name__ == "__main__":

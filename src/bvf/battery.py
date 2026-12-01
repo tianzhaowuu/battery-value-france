@@ -23,7 +23,8 @@ class BatteryParams:
     soc_max_frac: float = 1.0
     soc_initial_frac: float = 0.5
     soc_final_frac: float = 0.5
-    degradation_cost_eur_per_mwh: float = 0.0  # per MWh of charge + discharge
+    # Per MWh of charge + discharge throughput; see docs/assumptions.md.
+    degradation_cost_eur_per_mwh: float = 4.0
     max_cycles_per_day: float | None = None
 
     @property

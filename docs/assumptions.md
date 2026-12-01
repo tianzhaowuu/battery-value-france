@@ -23,3 +23,6 @@ Every market rule, data-publication time and parameter value used in the code is
 
 | Parameter | Value | Source | Verified on |
 |---|---|---|---|
+| Degradation cost $c^{deg}$ | **4 €/MWh of throughput, charged on both charge and discharge** (≈ 8 €/MWh per MWh discharged). Sensitivity: 0, 2, 4, 8. | Schaurecker, Wozabal, Löhndorf, Staake, *High-frequency intraday trading for battery storages*, Applied Energy (2026) 128550, [arXiv:2504.06932](https://arxiv.org/abs/2504.06932), §4.1: linear degradation cost of 4 €/MWh, motivated by a ~60 k€/MWh 2030 replacement cost (Goldman Sachs 2023), a 10-year warranty and ~2 cycles/day; their Table 3 sweeps 0/2/4/8. Cross-check of the arithmetic (ours): 60,000 € / (10 × 365 × 2 cycles) ≈ 8.2 € per full cycle of 1 MWh, and one full cycle has 2 MWh of throughput (1 in, 1 out) → ≈ 4.1 €/MWh per direction. The paper's text is not fully consistent about the direction convention, so we state ours explicitly. | 2026-12-01 |
+| SOC bounds | 0–100% of capacity | User decision (default) | 2026-12-01 |
+| Round-trip efficiency | 90% (sensitivity 85–95%) | Project brief; to be compared with a published value later | — |

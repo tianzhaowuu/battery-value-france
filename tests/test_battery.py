@@ -34,8 +34,9 @@ def test_milp_never_charges_and_discharges_together() -> None:
 
 
 def test_lp_burns_energy_at_negative_prices() -> None:
-    lp = optimise_day(PRICES, 1.0, P, binary=False)
-    milp = optimise_day(PRICES, 1.0, P, binary=True)
+    p0 = BatteryParams(degradation_cost_eur_per_mwh=0.0)
+    lp = optimise_day(PRICES, 1.0, p0, binary=False)
+    milp = optimise_day(PRICES, 1.0, p0, binary=True)
     simultaneous = np.minimum(lp.charge_mw, lp.discharge_mw) > TOL
     assert simultaneous.any()
     assert np.all(PRICES[simultaneous] < 0)

@@ -1,4 +1,7 @@
-year,days,days_with_negative_prices,lp_eur,milp_eur,days_with_simultaneous,simultaneous_periods,simultaneous_at_negative_price,burned_mwh,lp_overstatement_eur,lp_overstatement_pct
-2023,365,29,58702.88,58675.75,21,82,79,64.77,27.13,0.05
-2024,366,68,57522.31,57383.33,53,199,194,164.57,138.98,0.24
-2025,334,96,68157.05,68043.32,86,316,307,253.26,113.74,0.17
+degradation_cost_eur_per_mwh,year,days,days_with_negative_prices,lp_eur,milp_eur,days_with_simultaneous,simultaneous_periods,simultaneous_at_negative_price,burned_mwh,lp_overstatement_eur,lp_overstatement_pct
+0.0,2023,365,29,58702.88,58675.75,21,82,79,64.77,27.13,0.05
+0.0,2024,366,68,57522.31,57383.33,53,199,194,164.57,138.98,0.24
+0.0,2025,334,96,68157.05,68043.32,86,316,307,253.26,113.74,0.17
+4.0,2023,365,29,46954.31,46954.3,0,0,0,0.0,0.01,0.0
+4.0,2024,366,68,45013.55,45013.55,0,0,0,0.0,0.0,0.0
+4.0,2025,334,96,55535.4,55535.39,0,0,0,0.0,0.01,0.0

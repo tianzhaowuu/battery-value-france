@@ -29,7 +29,12 @@
 - Rule-based baseline moves only half the capacity (one half-cycle/day) so it is always SOC-feasible; this makes it a weak baseline.
 - 2025 covers Jan–Nov only; yearly €/MW figures are annualised by days covered.
 
+- Degradation cost default set to 4 €/MWh of charge + discharge throughput (Schaurecker et al., Applied Energy 2026; derivation in `assumptions.md`). Rule-based strategy now also skips days whose forecast spread does not cover wear.
+- Rerun with 4 €/MWh: persistence 65–71% of perfect foresight, rule-based 33–37%; perfect foresight 1.7–1.9 cycles/day.
+- With 4 €/MWh, the LP never charges and discharges simultaneously on 2023–2025 data (LP = MILP to the cent): burning needs prices below roughly −76 €/MWh. At 0 €/MWh the LP overstates revenue by 0.05–0.24%.
+- `scripts/run_sensitivity.py` → `results/sensitivity.csv` (one-at-a-time: duration, efficiency, degradation cost).
+
 **Next**
 - ENTSO-E API access request (handled via project chat); switch the primary source when the key arrives.
-- Source a default degradation cost and record it in `assumptions.md`; rerun.
-- Sensitivity (1/2/4 h, 85–95% efficiency, degradation cost levels), figures, README top section.
+- Figures (cumulative revenue, typical day, monthly revenue) and README top section.
+- `docs/cv_lines.md` and `docs/interview_notes.md`; push at end of phase 1.

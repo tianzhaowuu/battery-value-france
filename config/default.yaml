@@ -5,11 +5,11 @@ battery:
   power_mw: 1.0
   energy_mwh: 2.0
   round_trip_efficiency: 0.90   # charge and discharge each sqrt(0.90)
-  soc_min_frac: 0.0             # TODO: confirm
-  soc_max_frac: 1.0             # TODO: confirm
+  soc_min_frac: 0.0
+  soc_max_frac: 1.0
   soc_initial_frac: 0.5
   soc_final_frac: 0.5
-  degradation_cost_eur_per_mwh: null   # TODO: source a default
+  degradation_cost_eur_per_mwh: 4.0   # per MWh charged + discharged; see docs/assumptions.md
   max_cycles_per_day: null      # optional
 
 market:
