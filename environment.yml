@@ -1,0 +1,19 @@
+name: bvf
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pandas
+  - numpy
+  - matplotlib
+  - pyyaml
+  - python-dotenv
+  - requests
+  - entsoe-py
+  - holidays
+  - pyomo
+  - highspy
+  - scikit-learn
+  - lightgbm
+  - pytest
+  - jupyter

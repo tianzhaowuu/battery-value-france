@@ -1,0 +1,27 @@
+# Default configuration. Values marked TODO are placeholders to be
+# confirmed and sourced in docs/assumptions.md before use.
+
+battery:
+  power_mw: 1.0
+  energy_mwh: 2.0
+  round_trip_efficiency: 0.90   # charge and discharge each sqrt(0.90)
+  soc_min_frac: 0.0             # TODO: confirm
+  soc_max_frac: 1.0             # TODO: confirm
+  soc_initial_frac: 0.5
+  soc_final_frac: 0.5
+  degradation_cost_eur_per_mwh: null   # TODO: source a default
+  max_cycles_per_day: null      # optional
+
+market:
+  bidding_zone: FR
+  timezone: Europe/Paris
+  gate_closure_local: "12:00"   # D-1, Brussels/Paris time; TODO: verify and cite
+
+backtest:
+  start: "2023-01-01"
+  end: null                     # null = latest available
+
+paths:
+  raw: data/raw
+  processed: data/processed
+  results: results
