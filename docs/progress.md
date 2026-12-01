@@ -34,7 +34,10 @@
 - With 4 €/MWh, the LP never charges and discharges simultaneously on 2023–2025 data (LP = MILP to the cent): burning needs prices below roughly −76 €/MWh. At 0 €/MWh the LP overstates revenue by 0.05–0.24%.
 - `scripts/run_sensitivity.py` → `results/sensitivity.csv` (one-at-a-time: duration, efficiency, degradation cost).
 
+- Figures (`scripts/make_figures.py` → `results/fig_*.png`) and README with key numbers, method, assumptions, limitations and reproduce commands. Phase 1 pushed to GitHub.
+- Fixed a crash: numpy matrix products crashed with MKL 2026 on this machine (Windows fatal exception 0xc06d007f); switched the env to OpenBLAS and pinned it in `environment.yml`. Solver results are unaffected (HiGHS does not use numpy BLAS).
+
 **Next**
-- ENTSO-E API access request (handled via project chat); switch the primary source when the key arrives.
-- Figures (cumulative revenue, typical day, monthly revenue) and README top section.
-- `docs/cv_lines.md` and `docs/interview_notes.md`; push at end of phase 1.
+- ENTSO-E API access (requested via project chat); switch the primary source when the key arrives and check prices match Energy-Charts.
+- `docs/cv_lines.md` and `docs/interview_notes.md`.
+- Phase 2: price forecasting.

@@ -3,6 +3,8 @@ channels:
   - conda-forge
 dependencies:
   - python=3.12
+  # MKL 2026 crashed numpy matrix products on the dev machine; use OpenBLAS.
+  - libblas=*=*openblas
   - pandas
   - numpy
   - matplotlib

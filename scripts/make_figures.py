@@ -1,0 +1,53 @@
+"""Make README figures from results/backtest_daily.csv.
+
+Usage (after run_backtest.py):
+    python scripts/make_figures.py --start 2023-01-01 --end 2025-11-30
+Writes results/fig_cumulative_revenue.png, fig_monthly_revenue.png, fig_typical_day.png.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import pandas as pd
+
+from bvf.battery import BatteryParams, optimise_day
+from bvf.data import load_energy_charts
+from bvf.plots import cumulative_revenue, monthly_revenue, typical_day
+from bvf.timeutils import clean_prices, split_days
+
+RESULTS = Path(__file__).resolve().parents[1] / "results"
+
+
+def pick_example_day(daily: pd.DataFrame) -> pd.Timestamp:
+    """Median perfect-foresight day among days with negative-price revenue in 2024."""
+    pf = daily[(daily.strategy == "perfect_foresight") & (daily.day.dt.year == 2024)
+               & (daily.negative_price_revenue_eur > 0)].sort_values("revenue_eur")
+    return pf.iloc[len(pf) // 2]["day"]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", default="2023-01-01")
+    parser.add_argument("--end", default="2025-11-30")
+    args = parser.parse_args()
+
+    daily = pd.read_csv(RESULTS / "backtest_daily.csv", parse_dates=["day"])
+    cumulative_revenue(daily, RESULTS / "fig_cumulative_revenue.png")
+    monthly_revenue(daily, RESULTS / "fig_monthly_revenue.png")
+
+    day = pick_example_day(daily)
+    prices = clean_prices(load_energy_charts(args.start, args.end))
+    params = BatteryParams()
+    for d, p, dt in split_days(prices):
+        if d == day:
+            sched = optimise_day(p.to_numpy(), dt, params, binary=True)
+            title = f"Example day {d:%Y-%m-%d}: perfect-foresight schedule (MILP)"
+            typical_day(p, sched, title, RESULTS / "fig_typical_day.png")
+            print(f"Example day: {d:%Y-%m-%d}, revenue {sched.objective_eur:.0f} EUR")
+            break
+
+
+if __name__ == "__main__":
+    main()

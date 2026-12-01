@@ -1,0 +1,98 @@
+"""Figures for the README. Static PNGs, one measure per axis."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from bvf.battery import DaySchedule
+
+# Categorical slots in fixed order (validated: light surface, CVD-safe).
+COLORS = {"perfect_foresight": "#2a78d6", "persistence": "#eb6834", "rule_based": "#1baf7a"}
+LABELS = {"perfect_foresight": "Perfect foresight", "persistence": "Persistence (D-1 prices)",
+          "rule_based": "Rule-based"}
+SURFACE = "#fcfcfb"
+INK = "#0b0b0b"
+INK_2 = "#52514e"
+GRID = "#e4e3df"
+
+
+def _style(ax: plt.Axes) -> None:
+    ax.set_facecolor(SURFACE)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(GRID)
+    ax.tick_params(colors=INK_2, labelsize=9)
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def _figure(height: float = 4.0, nrows: int = 1, **kw) -> tuple[plt.Figure, np.ndarray]:
+    fig, axes = plt.subplots(nrows, 1, figsize=(8, height), facecolor=SURFACE, squeeze=False, **kw)
+    for ax in axes.ravel():
+        _style(ax)
+    return fig, axes.ravel()
+
+
+def cumulative_revenue(daily: pd.DataFrame, out: Path) -> None:
+    """Cumulative settled revenue per strategy, with direct end labels."""
+    fig, (ax,) = _figure()
+    wide = daily.pivot(index="day", columns="strategy", values="revenue_eur").cumsum() / 1000
+    for name in COLORS:
+        s = wide[name]
+        ax.plot(s.index, s.to_numpy(), color=COLORS[name], linewidth=2, label=LABELS[name])
+        ax.annotate(f"€{s.iloc[-1]:,.0f}k", (s.index[-1], s.iloc[-1]), xytext=(6, 0),
+                    textcoords="offset points", va="center", fontsize=9, color=INK)
+    ax.set_ylabel("Cumulative revenue (k€ per MW)", color=INK_2, fontsize=9)
+    ax.set_title("Cumulative day-ahead arbitrage revenue, 1 MW / 2 MWh, France",
+                 loc="left", fontsize=11, color=INK)
+    ax.legend(frameon=False, fontsize=9, loc="upper left", labelcolor=INK)
+    ax.margins(x=0.08)
+    fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
+
+
+def monthly_revenue(daily: pd.DataFrame, out: Path) -> None:
+    """Monthly revenue per strategy as lines with markers."""
+    fig, (ax,) = _figure()
+    month = pd.to_datetime(daily["day"]).dt.to_period("M").dt.to_timestamp()
+    wide = daily.assign(month=month).pivot_table(index="month", columns="strategy",
+                                                 values="revenue_eur", aggfunc="sum") / 1000
+    for name in COLORS:
+        ax.plot(wide.index, wide[name], color=COLORS[name], linewidth=2, marker="o",
+                markersize=4, label=LABELS[name])
+    ax.set_ylabel("Revenue per month (k€ per MW)", color=INK_2, fontsize=9)
+    ax.set_title("Monthly revenue by strategy", loc="left", fontsize=11, color=INK)
+    ax.legend(frameon=False, fontsize=9, loc="upper left", labelcolor=INK)
+    ax.set_ylim(bottom=0)
+    fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
+
+
+def typical_day(prices: pd.Series, sched: DaySchedule, title: str, out: Path) -> None:
+    """Price (top) and battery net power (bottom) for one day, shared time axis."""
+    fig, (ax_p, ax_b) = _figure(height=5.0, nrows=2, sharex=True,
+                                gridspec_kw={"height_ratios": [1, 1]})
+    t = prices.index
+    width = pd.Timedelta(hours=sched.dt_hours)
+    t_edges = t.append(pd.DatetimeIndex([t[-1] + width]))
+    ax_p.step(t_edges, np.append(prices.to_numpy(), prices.iloc[-1]), where="post", color=INK_2, linewidth=2)
+    ax_p.axhline(0, color=INK_2, linewidth=0.8)
+    ax_p.set_ylabel("Day-ahead price (€/MWh)", color=INK_2, fontsize=9)
+    ax_p.set_title(title, loc="left", fontsize=11, color=INK)
+
+    net = sched.discharge_mw - sched.charge_mw
+    color = np.where(net >= 0, COLORS["perfect_foresight"], COLORS["persistence"])
+    ax_b.bar(t, net, width=width * 0.9, align="edge", color=color)
+    ax_b.axhline(0, color=INK_2, linewidth=0.8)
+    ax_b.set_ylabel("Battery power (MW)\n+ discharge / − charge", color=INK_2, fontsize=9)
+    ax_b.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter("%H:%M", tz=t.tz))
+    fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
