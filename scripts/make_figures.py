@@ -3,7 +3,8 @@
 Usage (after run_backtest.py):
     python scripts/make_figures.py --start 2023-01-01 --end 2026-11-30
 Writes results/fig_cumulative_revenue.png, fig_monthly_revenue.png, fig_typical_day.png
-and, if phase 2 results exist, fig_accuracy_vs_value.png.
+and, if phase 2 / phase 3 results exist, fig_accuracy_vs_value.png and
+fig_capacity_scenarios.png.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import pandas as pd
 
 from bvf.battery import BatteryParams, optimise_day
 from bvf.data import load_energy_charts
-from bvf.plots import accuracy_vs_value, cumulative_revenue, monthly_revenue, typical_day
+from bvf.plots import accuracy_vs_value, capacity_scenarios, cumulative_revenue, monthly_revenue, typical_day
 from bvf.timeutils import clean_prices, split_days
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
@@ -42,6 +43,10 @@ def main() -> None:
     if noise_path.exists() and value_path.exists():  # phase 2 results
         accuracy_vs_value(pd.read_csv(noise_path), pd.read_csv(value_path, index_col="strategy"),
                           RESULTS / "fig_accuracy_vs_value.png")
+
+    scen_path = RESULTS / "capacity_scenarios.csv"
+    if scen_path.exists():  # phase 3 results
+        capacity_scenarios(pd.read_csv(scen_path), RESULTS / "fig_capacity_scenarios.png")
 
     day = pick_example_day(daily)
     prices = clean_prices(load_energy_charts(args.start, args.end))

@@ -166,6 +166,30 @@ The same forecasts in the 48 h rolling horizon (SOC carried over, terminal value
 
 The best tradable setup in this project, LightGBM with a rolling horizon, earns about **61k €/MW/yr** from day-ahead arbitrage over 2024–2026, 83% of the rolling perfect-foresight bound. Check: rolling persistence and perfect foresight reproduce phase 1's rolling results on 1,057 of 1,061 days; the other 4 differ only because the series start and data gaps differ. Source: [`results/forecast_rolling_value.csv`](results/forecast_rolling_value.csv).
 
+## Phase 3 — French capacity expansion in Julia/JuMP (work in progress, v1)
+
+**Julia check.** The phase 1 battery MILP rewritten in JuMP ([`julia/src/battery.jl`](julia/src/battery.jl)) gives the same perfect-foresight revenue as the Pyomo model on all 1,427 days (largest daily difference 0.00005, from CSV rounding). Source: [`results/julia_vs_python_battery.csv`](results/julia_vs_python_battery.csv). A short Python/MATLAB-to-Julia guide is in [`docs/julia_primer.md`](docs/julia_primer.md).
+
+**Model** ([`docs/model.md`](docs/model.md), phase 3; [`julia/src/capacity.jl`](julia/src/capacity.jl)): one zone, 8,784 hours of 2024 demand, wind, solar, nuclear availability and hydro (eCO2mix), least-cost investment in nuclear (life extension of the existing fleet first, then new EPR2), onshore wind, solar PV, CCGT, OCGT and 4 h batteries, with France's cost data from OECD NEA & EPRI, *The Costs of Generating Electricity 2025* (5% discount rate, USD 50/t CO2). Hourly prices are the duals of the energy balance. Each scenario fixes total nuclear capacity.
+
+![System cost and battery value vs nuclear capacity](results/fig_capacity_scenarios.png)
+
+| Nuclear (GW) | Wind (GW) | Gas (GW) | System cost (USD/MWh) | CO2 (Mt) | Mean price (USD/MWh) | Battery value (k USD/MW/yr) | of which scarcity hours |
+|---|---|---|---|---|---|---|---|
+| 0 | 65.4 | 60.4 | 83.8 | 80.4 | 91.7 | 49 | 85% |
+| 30 | 32.7 | 38.1 | 63.2 | 36.6 | 90.5 | 54 | 76% |
+| 50 | 1.5 | 25.9 | 50.8 | 15.3 | 77.8 | 88 | 61% |
+| **61.4 (least cost)** | 0 | 16.6 | **47.6** | 2.8 | 48.9 | 82 | 70% |
+| 80 | 0 | 0.9 | 80.5 | 0.0 | 29.4 | 58 | 99% |
+
+Source: [`results/capacity_scenarios.csv`](results/capacity_scenarios.csv) (14 scenarios). Battery value is the phase 1 battery (1 MW / 2 MWh, daily MILP, perfect foresight, no degradation cost) run as a price-taker on the model's prices.
+
+What v1 says, and what it cannot say yet:
+- Keeping the existing fleet (life extension, about 44 USD/MWh in the NEA/EPRI tables) is the cheapest option by far; of the capacities tested, only 60 and 61.4 GW of nuclear stay within 1% of the minimum cost. New EPR2 capacity (about 141 USD/MWh) is never chosen.
+- Solar PV and batteries are never built, and wind only replaces nuclear when nuclear is forced down.
+- **Most of the battery's value comes from 24 scarcity hours** priced at the 4,000 cap. In a least-cost equilibrium, these are the hours in which a peaker recovers its fixed cost, so the battery value depends directly on the scarcity price and on the peaker cost.
+- Large simplifications: no interconnections (France exports a lot), no pumped storage, a linear model without unit commitment, one weather year, and 2024 demand rather than 2035 demand. All of these are next on the list, together with the cross-check against NEA's Posy2.jl.
+
 ## Method
 
 - **Model** ([`docs/model.md`](docs/model.md)): maximise price × (discharge − charge) × Δt minus a linear degradation cost, subject to power, SOC and energy-balance constraints; a binary variable forbids simultaneous charge and discharge (MILP). Pyomo + HiGHS (relative MIP gap 1e-7).
@@ -205,6 +229,12 @@ python scripts/estimate_price_impact.py  # results/price_impact_*.csv (about 10 
 python scripts/run_forecast.py         # data/processed/forecasts.csv, results/forecast_accuracy.csv
 python scripts/run_forecast_backtest.py  # results/forecast_*.csv, noise_experiment.csv, metric_vs_regret.csv (about 7 min)
 python scripts/compare_price_sources.py  # results/price_source_check.csv (needs ENTSOE_API_KEY in .env)
+python scripts/export_prices.py        # data/processed/day_ahead_prices.csv (input for Julia)
+python scripts/prepare_system_data.py --year 2024  # data/processed/system_2024.csv
+julia --project=julia -e "using Pkg; Pkg.instantiate()"
+julia --project=julia julia/test/runtests.jl
+julia --project=julia julia/scripts/compare_battery.jl  # results/julia_vs_python_battery.csv
+julia --project=julia julia/scripts/run_scenarios.jl    # results/capacity_scenarios.csv (about 10 min)
 python scripts/make_figures.py         # results/fig_*.png
 ```
 

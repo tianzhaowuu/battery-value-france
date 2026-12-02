@@ -232,3 +232,73 @@ Extension A (48 h window, terminal value, SOC carried over) is rerun with each f
 ## Look-ahead sensitivity: RTE J-1 load forecast
 
 To bound what a load forecast could add, a second LightGBM model also gets RTE's J-1 national load forecast for day D (eCO2mix `prevision_j1`): the value at period $t$, and the day's mean, minimum and maximum. RTE updates this forecast several times a day and ODRÉ keeps one value, so it may include information from after gate closure. Results are labelled **look-ahead sensitivity**, not a tradable strategy. The ENTSO-E day-ahead load forecast (due 2 h before gate closure) replaces it once the API key is set up.
+
+# Phase 3 — French capacity expansion and hourly dispatch (Julia/JuMP)
+
+**Status: in progress.**
+
+## Question
+
+For a France-like single-zone system, what is the least-cost mix of capacity for a given nuclear fleet size (or carbon cap), what do hourly prices look like, and what is a battery worth in each case?
+
+## Scope and simplifications (v1)
+
+- One zone (France), one weather year of hourly data (2024 by default, sensitivity on 2023). **No interconnections**: France is a large net exporter, so this changes prices; stated as a limitation.
+- Greenfield for new technologies, **existing hydro kept as it is** (run-of-river as a fixed profile, lakes dispatchable within monthly energy budgets). Pumped storage is left out of v1 (no sourced energy capacity yet); this overstates the value of batteries.
+- Linear programme (no unit commitment, no ramping, no minimum load). Nuclear output is limited by a monthly availability profile derived from observed output.
+- Costs: OECD NEA / EPRI, *The Costs of Generating Electricity 2025*, France rows, 5% real discount rate, as in the report. Values in USD as published; the model's prices are therefore in USD/MWh.
+
+## Sets
+
+- $h \in H$: hours of the weather year ($|H| = 8760$ or $8784$).
+- $g \in G$: dispatchable and variable generators: nuclear (new or LTO), onshore wind, offshore wind, solar PV, CCGT, OCGT, hydro (lakes).
+  Nuclear has two tiers: **LTO** of the existing fleet (at most the installed 63 GW, at the report's LTO cost, 20 extra years) and **new build** (EPR2, near-term cost). A scenario fixes total nuclear capacity $ar K$; LTO is used first since it is cheaper.
+- $s \in S$: storage (lithium-ion battery).
+
+## Parameters
+
+- $D_h$: demand (MW), from eCO2mix `consommation`, optionally scaled to a target annual energy.
+- $A_{g,h} \in [0,1]$: availability. Wind and solar: hourly capacity factor $= \text{output}_h / \text{capacity}_h$, with installed capacity interpolated linearly between end-of-year values (ODRÉ `parc-prod-par-filiere`). Nuclear: monthly maximum of observed output divided by installed capacity. CCGT, OCGT: 1.
+- $R_h$: run-of-river output (MW), observed `hydraulique_fil_eau_eclusee`; $\bar K^{lake}$ and $E^{lake}_m$: lake capacity (maximum observed output) and monthly energy (observed).
+- $c^{fix}_g$ (USD/MW/yr): annualised fixed cost (investment incl. interest during construction, decommissioning, fixed O&M). The report gives each component per MWh at its own reference capacity factor $CF^{rep}_g$, computed with its 5% discount rate, lifetimes and construction profiles. Multiplying back gives the levelised fixed cost per MW-year:
+  $$c^{fix}_g = (\text{Inv}_g + \text{Decom}_g + \text{FOM}_g)\cdot CF^{rep}_g \cdot 8760.$$
+  This reproduces the report's own annualisation exactly instead of re-deriving interest during construction. Check: the report's cost components add up to its LCOE for every technology used (`config/costs_nea_cge2025.csv`).
+- $c^{var}_g$ (USD/MWh): fuel + variable O&M; plus $p^{CO_2} \cdot e_g$ where $e_g$ (t/MWh) is the report's carbon cost divided by its carbon price (USD 50/t).
+- Battery: power cost $c^{P}$ (USD/MW/yr) and energy cost $c^{E}$ (USD/MWh/yr); efficiencies $\eta^c = \eta^d = \sqrt{0.85}$ (the report's 85% round trip). Until a sourced split between power and energy costs is found, v1 fixes the duration at 4 h ($K^E = 4K^P$) and uses the report's 4 h cost per kW.
+- $c^{VoLL}$ = 4,000 per MWh of unserved energy (the SDAC reference maximum clearing price, ACER).
+
+## Decision variables
+
+- $K_g \ge 0$: capacity (MW); for nuclear either free or fixed by the scenario.
+- $x_{g,h} \ge 0$: generation (MWh in hour $h$).
+- $K^P, K^E \ge 0$: battery power (MW) and energy (MWh); $q^c_h, q^d_h \ge 0$ charge and discharge; $\ell_h$ state of charge.
+- $u_h \ge 0$: unserved energy; $z_h \ge 0$: curtailment.
+
+## Objective
+
+$$\min \sum_g c^{fix}_g K_g + c^P K^P + c^E K^E + \sum_h \Big( \sum_g c^{var}_g x_{g,h} + c^{VoLL} u_h \Big)$$
+
+## Constraints
+
+Energy balance (its dual $\lambda_h$ is the hourly price):
+
+$$\sum_g x_{g,h} + R_h + q^d_h - q^c_h + u_h - z_h = D_h \qquad \forall h \quad [\lambda_h]$$
+
+Availability: $x_{g,h} \le A_{g,h} K_g$. Variable renewables are not forced to produce (curtailment is implicit), so $z_h$ only absorbs run-of-river surplus.
+
+Lakes: $x_{lake,h} \le \bar K^{lake}$, $\sum_{h \in m} x_{lake,h} = E^{lake}_m$ for each month $m$.
+
+Battery: $\ell_h = \ell_{h-1} + \eta^c q^c_h - q^d_h/\eta^d$, cyclic ($\ell_0 = \ell_{|H|}$), $0 \le \ell_h \le K^E$, $q^c_h, q^d_h \le K^P$. No binary: with positive prices in the dual and losses, simultaneous charge and discharge only happens when the balance has surplus energy to burn, which curtailment already covers.
+
+Scenarios: nuclear capacity fixed at several levels ($K_{nuc} = \bar K$); optional carbon cap $\sum_{g,h} e_g x_{g,h} \le \text{CO}_2^{max}$ (its dual is the implied carbon price).
+
+## Outputs
+
+- Least-cost capacities, annual system cost, average cost per MWh of demand.
+- Price duration curve from $\lambda_h$ and its daily spreads.
+- **Battery value**: the phase 1 battery (1 MW / 2 MWh, daily MILP, perfect foresight) run as a price-taker on $\lambda_h$; in a long-run equilibrium the marginal battery earns exactly its annualised cost, so this is compared with $c^P + 2 c^E$ per MW.
+- System cost against nuclear capacity, and the range of nuclear capacity whose cost is within 1% of the minimum (following the near-optimal analysis in NEA's Swedish system-cost study).
+
+## Cross-check with Posy2.jl
+
+The same system (demand, profiles, costs) is rebuilt in NEA's open-source Posy2.jl; capacities and system cost are compared and differences explained.

@@ -135,3 +135,30 @@ def accuracy_vs_value(noise: pd.DataFrame, real: pd.DataFrame, out: Path) -> Non
     fig.tight_layout()
     fig.savefig(out, dpi=200)
     plt.close(fig)
+
+
+def capacity_scenarios(df: pd.DataFrame, out: Path) -> None:
+    """Phase 3: system cost and battery value against nuclear capacity.
+
+    `df`: results/capacity_scenarios.csv (fixed-nuclear scenarios are used).
+    """
+    d = df[df["scenario"] != "nuclear_free"].sort_values("nuclear_gw")
+    fig, (ax_c, ax_b) = _figure(height=6.0, nrows=2, sharex=True)
+    ax_c.plot(d["nuclear_gw"], d["cost_usd_per_mwh_demand"], color=COLORS["perfect_foresight"],
+              linewidth=2, marker="o", markersize=4)
+    best = d["cost_usd_per_mwh_demand"].min()
+    ax_c.axhspan(best, best * 1.01, color=COLORS["perfect_foresight"], alpha=0.12, linewidth=0)
+    ax_c.set_ylabel("System cost (USD per MWh of demand)", color=INK_2, fontsize=9)
+    ax_c.set_title("Least-cost French system (2024 weather and demand) vs nuclear capacity",
+                   loc="left", fontsize=11, color=INK)
+    k = d["battery_value_usd_per_mw_yr"] / 1000
+    scar = k * d["battery_value_scarcity_share"]
+    ax_b.bar(d["nuclear_gw"], k - scar, width=1.2, color=COLORS["perfect_foresight"], label="Other hours")
+    ax_b.bar(d["nuclear_gw"], scar, width=1.2, bottom=k - scar, color=COLORS["persistence"],
+             label="Scarcity hours (price at the 4,000 cap)")
+    ax_b.set_ylabel("Battery value, 1 MW / 2 MWh\n(k USD per MW-year, perfect foresight)", color=INK_2, fontsize=9)
+    ax_b.set_xlabel("Nuclear capacity (GW)", color=INK_2, fontsize=9)
+    ax_b.legend(frameon=False, fontsize=9, loc="upper left", labelcolor=INK)
+    fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
