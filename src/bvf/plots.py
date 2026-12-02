@@ -100,3 +100,38 @@ def typical_day(prices: pd.Series, sched: DaySchedule, title: str, out: Path) ->
     fig.tight_layout()
     fig.savefig(out, dpi=200)
     plt.close(fig)
+
+
+def accuracy_vs_value(noise: pd.DataFrame, real: pd.DataFrame, out: Path) -> None:
+    """Share of perfect-foresight revenue against forecast MAE.
+
+    `noise`: results/noise_experiment.csv; `real`: results/forecast_value.csv.
+    """
+    fig, (ax,) = _figure(height=4.5)
+    iid = noise[noise["noise"] == "iid"].sort_values("day_mae")
+    lvl = noise[noise["noise"] == "level"].sort_values("day_mae")
+    x0, y0 = [0.0], [100.0]
+    ax.plot(x0 + iid["day_mae"].tolist(), y0 + iid["share_of_perfect_foresight_pct"].tolist(),
+            color=COLORS["perfect_foresight"], linewidth=2, marker="o", markersize=5,
+            label="Actual + independent noise per period")
+    ax.plot(x0 + lvl["day_mae"].tolist(), y0 + lvl["share_of_perfect_foresight_pct"].tolist(),
+            color=COLORS["greedy"], linewidth=2, marker="o", markersize=5,
+            label="Actual + one level error per day")
+    names = {"persistence": "Persistence (D-1)", "seasonal_naive": "Seasonal naive (D-7)", "lightgbm": "LightGBM"}
+    for key, label in names.items():
+        r = real.loc[key]
+        ax.plot(r["day_mae"], r["share_of_perfect_foresight_pct"], marker="D", markersize=8,
+                color=COLORS["persistence"], linestyle="none")
+        offset, ha = {"persistence": ((0, -18), "center"), "lightgbm": ((8, 6), "left")}.get(key, ((8, -4), "left"))
+        ax.annotate(f"{label}: {r['share_of_perfect_foresight_pct']:.0f}%", (r["day_mae"], r["share_of_perfect_foresight_pct"]),
+                    xytext=offset, textcoords="offset points", fontsize=9, color=INK, ha=ha)
+    ax.plot([], [], marker="D", linestyle="none", color=COLORS["persistence"], label="Real forecasts")
+    ax.axhline(0, color=INK_2, linewidth=0.8)
+    ax.set_xlabel("Forecast MAE (€/MWh, mean of daily MAE)", color=INK_2, fontsize=9)
+    ax.set_ylabel("Revenue, % of perfect foresight", color=INK_2, fontsize=9)
+    ax.set_title("Same MAE, very different value: the shape of the error matters",
+                 loc="left", fontsize=11, color=INK)
+    ax.legend(frameon=False, fontsize=9, loc="center right", labelcolor=INK)
+    fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)

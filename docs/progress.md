@@ -72,3 +72,20 @@
 - ENTSO-E key → switch data source and cross-check.
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
 - Phase 2.
+
+## 2026-12-02 — Session 2 (cont.): phase 2 first results
+
+**Done**
+- Information set for forecasting checked (`assumptions.md`): main model uses only past prices + calendar; RTE J-1 load forecast and ENTSO-E load/wind/solar forecasts excluded for now (look-ahead risk / unverified).
+- `features.py`, `forecast.py` (persistence, seasonal naive, LightGBM with monthly expanding-window retraining), leakage tests (features of D unchanged when prices from D onward change; month-M forecasts unchanged when month-M targets change).
+- `scripts/run_forecast.py`, `scripts/run_forecast_backtest.py` (backtest + noise experiment), accuracy-vs-value figure, README phase 2 section.
+
+**Findings (2024-01 to 2026-11, 1,061 days)**
+- LightGBM MAE 21.7 vs persistence 23.6 €/MWh; 79% vs 70% of perfect foresight; ≈ 3,350 €/MW/yr per €/MWh of MAE.
+- Independent noise at MAE 24 keeps only 25%; daily level error at MAE 47 keeps 98%: intraday shape, not MAE, drives value.
+
+**Next**
+- Shape-aware evaluation metric (e.g. rank correlation within the day, top/bottom-k hit rate) and possibly a shape-focused training target.
+- Add fundamentals with verified publication times (ENTSO-E load forecast once the key arrives); labelled look-ahead sensitivity with RTE J-1.
+- Rolling-horizon version of the forecast backtest (needs a D+1 forecast).
+- `docs/cv_lines.md`, `docs/interview_notes.md`.

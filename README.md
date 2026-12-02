@@ -12,7 +12,7 @@ A 1 MW / 2 MWh battery trading only on the French day-ahead market, January 2023
 
 ![Cumulative revenue by strategy](results/fig_cumulative_revenue.png)
 
-> Phase 1 of 3 is complete (day-ahead arbitrage backtest). Phase 2 (price forecasting and the value of forecast accuracy) and phase 3 (French capacity expansion in Julia/JuMP, cross-checked with NEA's Posy2.jl) are in progress.
+> Phase 1 (day-ahead arbitrage backtest) is complete; phase 2 (price forecasting and the value of forecast accuracy) has first results below; phase 3 (French capacity expansion in Julia/JuMP, cross-checked with NEA's Posy2.jl) is next.
 
 ## Results
 
@@ -101,6 +101,29 @@ Base case in bold. Source: [`results/sensitivity.csv`](results/sensitivity.csv).
 
 Without a binary variable, the LP can charge and discharge in the same period and "burn" energy through efficiency losses, which pays when prices are negative. With zero degradation cost the LP does this in 82–1,158 periods per year and overstates revenue by 0.05–0.24%. With the base-case degradation cost of 4 €/MWh, burning 0.1 MWh of net grid energy costs 1.9 MWh of throughput and only pays at deeply negative prices: it never happens in 2023–2025 and appears on 4 days in 2026 (34 periods, +0.07%). Source: [`results/lp_vs_milp_by_year.csv`](results/lp_vs_milp_by_year.csv).
 
+## Phase 2 — Price forecasting and the value of accuracy (first results)
+
+Test period 2024-01 to 2026-11 (1,061 days). Each forecast schedules the battery (daily MILP, 50% SOC at midnight) and is settled at actual prices. LightGBM uses **only past prices and calendar features**, all published before gate closure, and is retrained every month on all earlier data (expanding window). Load and wind/solar forecasts are left out until their publication times are verified ([`docs/model.md`](docs/model.md), phase 2).
+
+| Forecast | MAE (€/MWh) | Revenue (€/MW/yr) | Share of perfect foresight | Revenue in negative-price periods |
+|---|---|---|---|---|
+| Perfect foresight | 0 | 67,043 | 100% | 4.2% |
+| **LightGBM** | **21.7** | **52,934** | **79%** | 4.6% |
+| Persistence (D-1) | 23.6 | 46,852 | 70% | 5.2% |
+| Seasonal naive (D-7) | 35.1 | 46,645 | 70% | 4.6% |
+
+MAE is the mean of daily MAEs. Source: [`results/forecast_value.csv`](results/forecast_value.csv), by year: [`results/forecast_backtest_by_year.csv`](results/forecast_backtest_by_year.csv), accuracy: [`results/forecast_accuracy.csv`](results/forecast_accuracy.csv).
+
+**What is 1 €/MWh of MAE worth?** Moving from persistence to LightGBM lowers MAE by 1.8 €/MWh and adds 6,081 €/MW/yr, i.e. **≈ 3,350 €/MW/yr per €/MWh of MAE**. But MAE is a poor guide to value:
+
+![Accuracy vs value](results/fig_accuracy_vs_value.png)
+
+- Adding *independent* noise to actual prices destroys value fast: at an MAE of 24 €/MWh the battery keeps only 25% of perfect foresight (≈ 2,700 €/MW/yr lost per €/MWh between MAE 8 and 16).
+- Adding *one level error per day* to actual prices costs almost nothing, even at MAE 47 €/MWh (98%), because arbitrage only depends on price differences within the day.
+- Real forecasts sit in between: persistence and seasonal naive have very different MAEs (23.6 vs 35.1) but earn the same. What matters is getting the **intraday shape** right, especially which hours are cheapest and most expensive; a forecast should be judged on that, not on MAE.
+
+Negative prices: LightGBM is not more accurate than persistence in negative-price periods (MAE 20.8 vs 20.1 €/MWh); its gain comes from the rest of the day. Source: [`results/noise_experiment.csv`](results/noise_experiment.csv).
+
 ## Method
 
 - **Model** ([`docs/model.md`](docs/model.md)): maximise price × (discharge − charge) × Δt minus a linear degradation cost, subject to power, SOC and energy-balance constraints; a binary variable forbids simultaneous charge and discharge (MILP). Pyomo + HiGHS (relative MIP gap 1e-7).
@@ -122,7 +145,7 @@ All sources are in [`docs/assumptions.md`](docs/assumptions.md).
 - Degradation cost 4 €/MWh of charge + discharge throughput, after Schaurecker et al., *Applied Energy* (2026), [arXiv:2504.06932](https://arxiv.org/abs/2504.06932).
 - Round-trip efficiency 90%, SOC limits 0–100%, no daily cycle cap.
 - The rolling-horizon terminal value is a simple heuristic; a different choice would shift the rolling results somewhat.
-- Persistence is a deliberately naive forecast; phase 2 replaces it with a machine-learning forecast.
+- Phase 2 forecasts use only past prices and calendar features; adding fundamentals (load, wind and solar forecasts, fuel prices) is the obvious next step once their publication times are verified.
 - Prices currently come from the Energy-Charts API (Fraunhofer ISE); ENTSO-E Transparency Platform is the intended primary source.
 
 ## Reproduce
@@ -137,6 +160,8 @@ python scripts/compare_lp_milp.py      # results/lp_vs_milp_by_year.csv
 python scripts/compare_resolution.py   # results/resolution_*.csv
 python scripts/run_sensitivity.py      # results/sensitivity.csv
 python scripts/estimate_price_impact.py  # results/price_impact_*.csv (about 10 min)
+python scripts/run_forecast.py         # data/processed/forecasts.csv, results/forecast_accuracy.csv
+python scripts/run_forecast_backtest.py  # results/forecast_*.csv, results/noise_experiment.csv
 python scripts/make_figures.py         # results/fig_*.png
 ```
 

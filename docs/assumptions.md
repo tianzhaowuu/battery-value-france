@@ -33,3 +33,11 @@ Every market rule, data-publication time and parameter value used in the code is
 |---|---|---|---|
 | Battery capacity in France | 1.6 GW in service on 2025-12-31, about a third connected to the transmission grid; no GWh figure given. Connection queue about 14 GW at end 2025. | [RTE, Bilan électrique 2025 — Generation](https://analysesetdonnees.rte-france.com/en/annual-review-2025/generation) | 2026-12-02 |
 | Revenue stack of a 2 h battery in France | €328k/MW gross over the twelve months to ~October 2026: aFRR capacity 192, aFRR energy 54, FCR 24, day-ahead 54, intraday 4 (k€/MW); capacity mechanism ≈ 9. Gross, before aggregator fees (~15%) and opex. The page does not say whether figures are modelled or observed, and its period labels are slightly inconsistent. | [Solmeria, *BESS revenues in France* (2026)](https://solmeria.co/en/studies/standalone-bess-france-2026/france-bess-revenues-afrr), citing Modo Energy's France benchmark (Nov 2026) | 2026-12-02 |
+
+## Phase 2: forecast information set
+
+| Data | Publication | Used? | Source | Verified on |
+|---|---|---|---|---|
+| ENTSO-E day-ahead total load forecast | No later than 2 h before day-ahead gate closure, "updated when significant changes occur" | Not yet (no key; the stored value may be a later update) | [Regulation (EU) 543/2013, Art. 6.1(b)](https://eur-lex.europa.eu/eli/reg/2013/543/oj) | 2026-12-02 |
+| RTE eCO2mix "prévision J-1" (load) | Available from midnight before the day, updated several times a day; no single publication time | Only as a labelled look-ahead sensitivity, not in the main model | [RTE consumption forecast](https://www.services-rte.com/en/view-data-published-by-rte/consumption-forecast.html); [ODRÉ eco2mix-national-tr](https://odre.opendatasoft.com/explore/dataset/eco2mix-national-tr/) | 2026-12-02 |
+| Wind and solar day-ahead forecasts (ENTSO-E) | Not verified (the brief's recollection: 18:00 D-1, i.e. after gate closure) | No | — | — |

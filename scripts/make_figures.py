@@ -2,7 +2,8 @@
 
 Usage (after run_backtest.py):
     python scripts/make_figures.py --start 2023-01-01 --end 2026-11-30
-Writes results/fig_cumulative_revenue.png, fig_monthly_revenue.png, fig_typical_day.png.
+Writes results/fig_cumulative_revenue.png, fig_monthly_revenue.png, fig_typical_day.png
+and, if phase 2 results exist, fig_accuracy_vs_value.png.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import pandas as pd
 
 from bvf.battery import BatteryParams, optimise_day
 from bvf.data import load_energy_charts
-from bvf.plots import cumulative_revenue, monthly_revenue, typical_day
+from bvf.plots import accuracy_vs_value, cumulative_revenue, monthly_revenue, typical_day
 from bvf.timeutils import clean_prices, split_days
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
@@ -36,6 +37,11 @@ def main() -> None:
     daily = pd.read_csv(RESULTS / "backtest_daily.csv", parse_dates=["day"])
     cumulative_revenue(daily, RESULTS / "fig_cumulative_revenue.png")
     monthly_revenue(daily, RESULTS / "fig_monthly_revenue.png")
+
+    noise_path, value_path = RESULTS / "noise_experiment.csv", RESULTS / "forecast_value.csv"
+    if noise_path.exists() and value_path.exists():  # phase 2 results
+        accuracy_vs_value(pd.read_csv(noise_path), pd.read_csv(value_path, index_col="strategy"),
+                          RESULTS / "fig_accuracy_vs_value.png")
 
     day = pick_example_day(daily)
     prices = clean_prices(load_energy_charts(args.start, args.end))

@@ -159,3 +159,56 @@ $$\sum_t \Big[\lambda_t (p_t - c_t) - \tfrac{\beta N}{2}(p_t - c_t)^2\Big]\Delta
 subject to the base-model constraints (LP relaxation; with $c^{deg} = 4$ the LP and MILP coincide on almost all days). Its first-order conditions are exactly "each battery optimises against $\lambda'$". The quadratic term is convex, and is linearised with tangent cuts so that HiGHS can solve it as an LP. Revenue per MW is then evaluated at the equilibrium prices $\lambda'$.
 
 **Limits.** Perfect foresight; one linear slope for all hours and years; prices observed in 2023–2026 already include the existing batteries' effect; neighbouring countries, hydro and demand response are only in $\beta$ to the extent they show up in the historical relation; the slope is a reduced-form correlation, not a causal supply curve.
+
+---
+
+# Phase 2 — Price forecasting and the value of accuracy
+
+**Status: in progress.**
+
+## Question
+
+How much revenue does a better price forecast buy? Every forecast is used the same way as in phase 1: schedule day $D$ with the base MILP on the forecast $\hat\lambda_t$, settle at actual prices $\pi_t$.
+
+## Information set
+
+A forecast for day $D$ may only use data published before gate closure, D-1 12:00. Checked sources:
+
+| Candidate feature | Published | Usable? |
+|---|---|---|
+| Day-ahead prices of D-1 and earlier | D-2 ~13:00 for D-1 | Yes |
+| Calendar (hour, quarter-hour, weekday, month, French public holidays) | Known in advance | Yes |
+| Day-ahead total load forecast (ENTSO-E) | By law no later than 2 h before day-ahead gate closure (Reg. 543/2013, Art. 6.1(b)) **but "updated when significant changes occur"**; the platform keeps the latest version | Only with care: the stored value may be a post-gate-closure update |
+| RTE eCO2mix "prévision J-1" | RTE: available from midnight before the day and "updated several times a day"; no single publication time; ODRÉ stores one value | Not in the main model (look-ahead risk); used only in a labelled sensitivity |
+| Wind / solar day-ahead forecasts | Not yet verified | Not used |
+
+The main model therefore uses **only past prices and calendar features**. A test perturbs all prices from day $D$ onward and checks that the features for $D$ do not change.
+
+## Models
+
+1. **Persistence** (phase 1): $\hat\lambda_{D,t} = \pi_{D-1,t}$ at the same clock time.
+2. **Seasonal naive**: $\hat\lambda_{D,t} = \pi_{D-7,t}$ (same weekday last week).
+3. **LightGBM** gradient-boosted trees, one model for all periods. Features for period $t$ of day $D$:
+   - lags at the same clock time: $\pi_{D-1,t}, \pi_{D-2,t}, \pi_{D-7,t}$;
+   - daily statistics of D-1: mean, min, max, standard deviation; mean of D-7;
+   - calendar: hour, minute, weekday, month, holiday flag for $D$, 15-min-market flag.
+
+   Objective: L1 (MAE), since arbitrage value depends on the price shape and L1 is robust to price spikes.
+
+## Training without look-ahead
+
+Expanding window, retrained monthly: forecasts for every day of month $M$ come from a model trained on all days up to the end of month $M-1$. This is legal: the last training day is at most D-1, whose prices are public at D-2 13:00. The first forecast month is 2024-01 (one year of training data); evaluation runs 2024-01 to 2026-11.
+
+## Metrics
+
+- **Accuracy**: MAE and RMSE (€/MWh), overall, by year, and in negative-price periods.
+- **Value**: settled revenue (€/MW/yr) and share of perfect foresight, as in phase 1; revenue earned in negative-price periods.
+
+## How much is 1 €/MWh of MAE worth?
+
+MAE alone does not determine revenue: adding the same constant to every price of a day changes MAE but not the optimal schedule, because arbitrage only depends on price differences. Two synthetic experiments make this explicit, using $\hat\lambda_t = \pi_t + \varepsilon_t$:
+
+- **Independent noise**: $\varepsilon_t \sim \mathcal N(0, \sigma^2)$ i.i.d. across periods ($\text{MAE} \approx 0.8\sigma$). This scrambles the daily shape.
+- **Daily level error**: $\varepsilon_t = \varepsilon_D \sim \mathcal N(0,\sigma^2)$, the same for all periods of a day. This has the same MAE but leaves the shape intact, so revenue should not change.
+
+Plotting share of perfect foresight against MAE for a grid of $\sigma$ gives a curve; its slope near the MAE of the real forecasts is the value of 1 €/MWh of MAE (€/MW/yr). The real forecasts are placed on the same chart.
