@@ -1,5 +1,6 @@
 strategy,days,revenue_eur,day_mae,negative_price_revenue_eur,shape_mae,rank_corr,extreme_hit,revenue_eur_per_mw_year,share_of_perfect_foresight_pct,negative_price_share_pct,eur_per_mw_year_per_eur_mae_vs_persistence
 lightgbm,1061,153870.211,21.737,7140.023,13.96,0.838,0.537,52933.673,78.955,4.64,3353.891
+lightgbm_entsoe_load,1061,153756.736,21.864,6902.313,13.955,0.844,0.544,52894.636,78.897,4.489,
 lightgbm_rte_load,1061,154062.419,21.881,6746.728,13.947,0.844,0.544,52999.795,79.054,4.379,
 perfect_foresight,1061,194882.492,0.0,8136.896,0.0,1.0,1.0,67042.516,100.0,4.175,
 persistence,1061,136192.43,23.551,7032.758,17.48,0.763,0.485,46852.25,69.884,5.164,

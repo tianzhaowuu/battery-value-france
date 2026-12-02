@@ -29,7 +29,7 @@ from bvf.metrics import day_metrics, periods_to_fill
 from bvf.strategies import map_by_clock
 
 ROOT = Path(__file__).resolve().parents[1]
-FORECASTS = ["persistence", "seasonal_naive", "lightgbm", "lightgbm_rte_load"]
+FORECASTS = ["persistence", "seasonal_naive", "lightgbm", "lightgbm_rte_load", "lightgbm_entsoe_load"]
 METRICS = ["mae", "shape_mae", "rank_corr", "extreme_hit"]
 IID_SIGMAS = (2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0)
 LEVEL_SIGMAS = (10.0, 30.0, 60.0)

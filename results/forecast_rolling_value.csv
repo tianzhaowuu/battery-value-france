@@ -1,5 +1,6 @@
 strategy,days,rolling_eur,daily_eur,rolling_eur_per_mw_year,daily_eur_per_mw_year,rolling_share_of_perfect_foresight_pct,rolling_gain_pct
 lightgbm,1061,177972.03,153870.21,61225.06,52933.67,82.91,15.66
+lightgbm_entsoe_load,1061,177710.43,153756.74,61135.07,52894.64,82.79,15.58
 lightgbm_rte_load,1061,178146.21,154062.42,61284.98,52999.8,82.99,15.63
 perfect_foresight,1061,214652.88,194882.49,73843.83,67042.52,100.0,10.14
 persistence,1061,155123.93,136192.43,53364.97,46852.25,72.27,13.9

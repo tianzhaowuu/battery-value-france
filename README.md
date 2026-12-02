@@ -138,20 +138,28 @@ Three metrics that ignore the daily level ([`docs/model.md`](docs/model.md)): **
 
 Daily means, 1,061 days. The shape metrics put persistence and seasonal naive close together, as their revenues are; MAE does not.
 
-Which metric explains the revenue lost on a given day (regret = perfect-foresight revenue − realised revenue)? Spearman correlation over all 4,244 (day, forecast) pairs:
+Which metric explains the revenue lost on a given day (regret = perfect-foresight revenue − realised revenue)? Spearman correlation over all 5,305 (day, forecast) pairs (five forecasts, including the two load-forecast variants below):
 
 | Metric | vs. regret in € | vs. regret as share of that day's perfect-foresight revenue |
 |---|---|---|
-| MAE | 0.42 | 0.13 |
-| Shape MAE | 0.52 | 0.07 |
-| Rank correlation | −0.42 | **−0.63** |
+| MAE | 0.42 | 0.12 |
+| Shape MAE | 0.52 | 0.06 |
+| Rank correlation | −0.41 | **−0.62** |
 | Extreme-period hit rate | −0.35 | −0.41 |
 
 Regret in euros mostly tracks how volatile the day is (volatile days have large errors and large spreads to lose). Once that is removed, **rank correlation is the best single predictor of how much of the day's value a forecast captures**, and plain MAE says almost nothing. Source: [`results/metric_vs_regret.csv`](results/metric_vs_regret.csv), [`results/forecast_value.csv`](results/forecast_value.csv).
 
-### Does a load forecast help? (look-ahead sensitivity)
+### Does a load forecast help?
 
-Adding RTE's J-1 national load forecast for day D (value per hour, daily mean, min, max) to LightGBM changes almost nothing: MAE 21.9 vs 21.7, 79.1% vs 79.0% of perfect foresight. This is an upper bound on what the feature could add, because RTE updates this forecast during the day and the archived value may be later than gate closure. Recent prices and the calendar already carry most of the load signal. The ENTSO-E day-ahead load forecast (published by law 2 h before gate closure) can replace it with `python scripts/run_forecast.py --load-source entsoe` once the API key is in `.env`.
+Adding a load forecast for day D (value per hour, daily mean, min, max) to LightGBM changes almost nothing:
+
+| Load forecast added | MAE (€/MWh) | Share of perfect foresight | Rolling 48 h (€/MW/yr) |
+|---|---|---|---|
+| None (main model) | 21.7 | 79.0% | 61,225 |
+| ENTSO-E day-ahead total load forecast (due 2 h before gate closure) | 21.9 | 78.9% | 61,135 |
+| RTE J-1 forecast (look-ahead sensitivity: RTE updates it during the day) | 21.9 | 79.1% | 61,285 |
+
+Recent prices and the calendar already carry most of the load signal. Source: [`results/forecast_value.csv`](results/forecast_value.csv), [`results/forecast_rolling_value.csv`](results/forecast_rolling_value.csv).
 
 ### Forecasts in the rolling horizon
 
@@ -211,8 +219,8 @@ All sources are in [`docs/assumptions.md`](docs/assumptions.md).
 - Degradation cost 4 €/MWh of charge + discharge throughput, after Schaurecker et al., *Applied Energy* (2026), [arXiv:2504.06932](https://arxiv.org/abs/2504.06932).
 - Round-trip efficiency 90%, SOC limits 0–100%, no daily cycle cap.
 - The rolling-horizon terminal value is a simple heuristic; a different choice would shift the rolling results somewhat.
-- Phase 2 forecasts use only past prices and calendar features. A load forecast added almost nothing even with possible look-ahead; wind and solar forecasts, fuel and carbon prices are untested because their publication times are not verified.
-- Prices currently come from the Energy-Charts API (Fraunhofer ISE); ENTSO-E Transparency Platform is the intended primary source.
+- Phase 2 forecasts use only past prices and calendar features. A load forecast (ENTSO-E or RTE) added almost nothing; wind and solar forecasts, fuel and carbon prices are untested because their publication times are not verified.
+- Prices come from the Energy-Charts API (Fraunhofer ISE). They match the ENTSO-E Transparency Platform exactly on all 64,899 periods from 2023-01 to 2026-11 ([`results/price_source_check.csv`](results/price_source_check.csv), `python scripts/compare_price_sources.py`).
 
 ## Reproduce
 
@@ -242,7 +250,7 @@ Raw data is downloaded on first run and cached in `data/raw/` (not committed).
 
 ## Data
 
-Day-ahead prices for the FR bidding zone from the [Energy-Charts API](https://api.energy-charts.info/) (Fraunhofer ISE), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the API attributes the data to Bundesnetzagentur | SMARD.de. National load, wind and solar from RTE [eCO2mix](https://odre.opendatasoft.com/explore/dataset/eco2mix-national-cons-def/) via the ODRÉ open-data platform. Prices for 2026-11-21 are missing in the source, so that day and the next are excluded.
+Day-ahead prices for the FR bidding zone from the [Energy-Charts API](https://api.energy-charts.info/) (Fraunhofer ISE), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the API attributes the data to Bundesnetzagentur | SMARD.de. National load, wind and solar from RTE [eCO2mix](https://odre.opendatasoft.com/explore/dataset/eco2mix-national-cons-def/) via the ODRÉ open-data platform. Load forecasts, neighbour prices, cross-border schedules and offshore wind from the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/). Prices for 2026-11-21 are missing in both price sources, so that day and the next are excluded.
 
 ## Author
 
