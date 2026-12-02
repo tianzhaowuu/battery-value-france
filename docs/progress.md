@@ -128,3 +128,19 @@
 - Phase 3 v2: offshore wind profile (ENTSO-E actual generation per type), interconnection (at least a simple import/export with neighbours' prices or a capacity limit), pumped storage (sourced), 2035 demand (RTE Bilan prévisionnel, to verify), battery power/energy cost split (NREL ATB spreadsheet or Cole et al. 2025), VoLL / scarcity sensitivity, weather year 2023.
 - Posy2.jl cross-check (separate Julia environment to avoid dependency conflicts).
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
+
+## 2026-12-02 — Session 3 (cont.): phase 3 v2 and Posy2 cross-check
+
+**Done**
+- `scripts/prepare_trade_data.py`: ENTSO-E neighbour prices (BE, DE-LU, CH, IT-North, ES), total commercial schedules on six borders (incl. GB), offshore wind (B18) and capacity, eCO2mix pumped storage. Net exports add up to 89.1 TWh in 2024. Offshore has a 20-hour ENTSO-E gap (27–28 Dec 2024, filled linearly); December offshore is queried in two halves (entsoe-py concat bug).
+- `capacity.jl` v2: price-taker trade with observed border maxima, GB fixed, existing pumped storage (5.06 GW, 446 GWh implied, round trip 0.89 — upper bound, mixed plants), offshore wind candidate, battery power and energy sized separately (NREL split), 2035 demand 580 TWh. `run_scenarios.jl`: three cases × ten nuclear levels (~2 h).
+- Installed Julia 1.12 via juliaup (Posy2 needs 1.11–1.12); `julia/posy/` project with Posy2 0.2.0 and Nosy. `cross_check.jl` rebuilds the 2035 system with Posy2 builders.
+
+**Findings**
+- Least cost at 61.4 GW nuclear LTO in all three cases; nothing else within 1% (60 GW: +1.2 to +2.3%). No batteries, PV or EPR2 built.
+- Battery value: 42–51k USD/MW/yr (2035, trade), 46–76k (2035, no trade, 70–91% from scarcity hours), 33–40k (2024 demand, trade).
+- Posy2: first comparison 0.2–0.3% apart, only with trade. Cause: Nosy integrates a flow as linear between steps, so cross-border flows are priced at (p[h-1]+p[h])/2 (plus cent rounding). Our model with that price convention matches Posy2 to within 2e-6 on four nuclear levels.
+
+**Next**
+- Sensitivities: VoLL / scarcity price, weather year 2023, a trade limit (France as price-maker is out of scope; maybe cap net imports).
+- `docs/cv_lines.md`, `docs/interview_notes.md`.
