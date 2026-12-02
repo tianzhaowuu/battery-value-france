@@ -1,0 +1,15 @@
+border,max_export_mw,max_import_mw,net_export_twh,mean_price,hours_filled
+BE,6355.3,4682.3,14.376,70.321,0.0
+DE_LU,5970.54,5925.495,12.899,78.512,0.0
+CH,4587.0,4867.25,16.643,75.956,0.0
+IT_NORD,4950.9,2000.0,22.294,107.409,0.0
+ES,4256.0,5735.0,2.822,63.041,0.0
+GB,4734.0,3905.0,20.046,,0.0
+offshore_capacity_start_mw,1003.0,,,,
+offshore_capacity_end_mw,1028.2,,,,
+offshore_cf_mean,0.424,,,,
+offshore_hours_filled,20.0,,,,
+pumped_storage_turbine_twh,6.575,,,,
+pumped_storage_pump_twh,7.373,,,,
+pumped_storage_max_turbine_mw,4039.5,,,,
+pumped_storage_max_pump_mw,3675.5,,,,
