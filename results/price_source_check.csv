@@ -1,0 +1,5 @@
+year,periods_entsoe,periods_energy_charts,only_entsoe,only_energy_charts,missing_in_both,matched,differ_gt_tol,max_abs_diff
+2023,8760,8760,0,0,0,8760,0,0.0
+2024,8784,8784,0,0,0,8784,0,0.0
+2025,15387,15387,0,0,0,15387,0,0.0
+2026,31968,31968,0,0,96,31968,0,0.0

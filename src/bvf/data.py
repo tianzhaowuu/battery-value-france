@@ -76,7 +76,7 @@ def _entsoe_client():
     from dotenv import load_dotenv
     from entsoe import EntsoePandasClient
 
-    load_dotenv(RAW_DIR.parents[1] / ".env")
+    load_dotenv(RAW_DIR.parents[1] / ".env", encoding="utf-8-sig")  # Notepad may add a BOM
     key = os.environ.get("ENTSOE_API_KEY", "").strip()
     if not key:
         raise RuntimeError("ENTSOE_API_KEY is not set; put it in .env (see .env.example)")

@@ -4,7 +4,7 @@ Usage:
     python scripts/compare_price_sources.py --start 2023-01-01 --end 2026-11-30
 Writes results/price_source_check.csv (one row per year) and
 results/price_source_mismatches.csv (periods that differ by more than 0.01 EUR/MWh
-or exist in only one source).
+or exist in only one source; periods missing in both are counted in the summary).
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ def main() -> None:
             "periods_energy_charts": int(g["energy_charts"].notna().sum()),
             "only_entsoe": int((g["entsoe"].notna() & g["energy_charts"].isna()).sum()),
             "only_energy_charts": int((g["energy_charts"].notna() & g["entsoe"].isna()).sum()),
+            "missing_in_both": int((g["energy_charts"].isna() & g["entsoe"].isna()).sum()),
             "matched": len(matched),
             "differ_gt_tol": int((matched["abs_diff"] > TOL).sum()),
             "max_abs_diff": round(float(matched["abs_diff"].max()), 4),
@@ -50,7 +51,8 @@ def main() -> None:
     summary = pd.DataFrame(rows)
     summary.to_csv(RESULTS / "price_source_check.csv", index=False)
 
-    bad = both[(both["abs_diff"] > TOL) | both["energy_charts"].isna() | both["entsoe"].isna()]
+    one_sided = both["energy_charts"].isna() != both["entsoe"].isna()
+    bad = both[(both["abs_diff"] > TOL) | one_sided]
     bad.drop(columns="year").to_csv(RESULTS / "price_source_mismatches.csv", index_label="utc")
     print(summary.to_string(index=False))
     print(f"{len(bad)} mismatched or one-sided periods written to price_source_mismatches.csv")
