@@ -252,7 +252,7 @@ For a France-like single-zone system, what is the least-cost mix of capacity for
 
 - $h \in H$: hours of the weather year ($|H| = 8760$ or $8784$).
 - $g \in G$: dispatchable and variable generators: nuclear (new or LTO), onshore wind, offshore wind, solar PV, CCGT, OCGT, hydro (lakes).
-  Nuclear has two tiers: **LTO** of the existing fleet (at most the installed 63 GW, at the report's LTO cost, 20 extra years) and **new build** (EPR2, near-term cost). A scenario fixes total nuclear capacity $ar K$; LTO is used first since it is cheaper.
+  Nuclear has two tiers: **LTO** of the existing fleet (at most the installed 61.37 GW, at the report's LTO cost, 20 extra years) and **new build** (EPR2, near-term cost). A scenario fixes total nuclear capacity $\bar K$; LTO is used first since it is cheaper.
 - $s \in S$: storage (lithium-ion battery).
 
 ## Parameters
@@ -301,4 +301,38 @@ Scenarios: nuclear capacity fixed at several levels ($K_{nuc} = \bar K$); option
 
 ## Cross-check with Posy2.jl
 
-The same system (demand, profiles, costs) is rebuilt in NEA's open-source Posy2.jl; capacities and system cost are compared and differences explained.
+The same system (demand, profiles, costs) is rebuilt in NEA's open-source Posy2.jl (v0.2.0, `julia/posy/cross_check.jl`) and compared on system cost, capacities and hourly prices. Posy2 builds its own JuMP model from component "builders", so agreement tests our formulation, not just the solver.
+
+Where the two tools differ by construction, our model gets a switch so that both solve the same problem:
+
+| Item | Our default | Posy2 | Cross-check setting |
+|---|---|---|---|
+| Year length | 8,784 h (2024 is a leap year) | 8,760 h required | 29 February dropped in both; demand scaled so the hourly level is unchanged |
+| Battery | $K^P$, $K^E$ free, split costs | one power capacity, fixed duration | $K^E = 4K^P$ in both, whole 4 h cost on power |
+| Storage losses | $\sqrt\eta$ on charge and on discharge | all on charge | all on charge in both (`charge_side_losses`) |
+| Lakes | monthly energy budgets | reservoir with a yearly intake | observed hourly output in both (`lake_fixed`) |
+| Fixed costs | annualised from the NEA/EPRI USD/MWh rows | annualised from overnight cost | our annual cost passed to Posy2 as fixed O&M, so no annualisation difference |
+
+Nuclear availability is a Posy2 `capacity_multiplier`, wind and solar profiles are `makeintermittentsource` profiles, unserved energy is a dispatchable at VoLL, neighbours are `makepricelink` with the same spot prices and caps, and pumped storage is `makehydroreservoir` with no natural intake. The fixed GB exchange is added to the demand profile. If both models are right, total costs agree to solver tolerance and hourly prices agree wherever the dual is unique.
+
+**One more convention difference, found by the cross-check.** With the switches above, the first comparison still showed Posy2 0.2–0.3% more expensive, and only when trade was on (in test runs without trade at 80 GW of nuclear, the two costs agreed to within $3\times10^{-6}$). The cause is how Nosy, the modelling layer under Posy2, integrates a flow against a time-varying price. Nosy treats a flow as a value at each time step, linear in between (`VariableCost` with `style=:step` in Nosy v0.3.0), so the cost of the flow $f_h$ is
+$$\sum_h p_h \,\frac{f_h + f_{h+1}}{2} \;=\; \sum_h f_h \,\frac{p_{h-1} + p_h}{2}\quad\text{(circular year)},$$
+while our model treats $f_h$ as constant over hour $h$ and charges $\sum_h p_h f_h$. With constant costs (fuel, O&M) the two sums are equal, which is why only the trade term differs. Averaging two neighbouring hourly prices removes part of the hour-to-hour price spread, so trade is worth less in Posy2. Posy2 also rounds spot prices to cents. Running our model with the prices $(p_{h-1}+p_h)/2$, rounded as in Posy2, reproduces Posy2's cost to within $2	imes10^{-6}$ in every case.
+
+Neither convention is wrong; they model different things. Day-ahead products are hourly (now 15-minute) blocks, so the block convention is the one that matches how French cross-border trade is settled, and it stays the default here.
+
+## Phase 3 v2 additions
+
+**Demand 2035.** $D^{2035}_h = D^{2024}_h \cdot 580 / \sum_h D^{2024}_h$ (RTE Bilan prévisionnel 2025, "décarbonation rapide": 580 TWh of domestic consumption in 2035). The hourly shape of 2024 is kept; new uses (electric vehicles, heat pumps, electrolysers) would change it, which is a stated limitation.
+
+**Offshore wind** is offered as a candidate with an hourly capacity factor from ENTSO-E actual generation (production type B18) divided by installed capacity, interpolated between 1 January of the year and 1 January of the next.
+
+**Interconnections.** For each neighbour $b$ with a day-ahead price on ENTSO-E (BE, DE-LU, CH, IT-North, ES), France can export $e_{b,h} \in [0, \bar E_b]$ and import $m_{b,h} \in [0, \bar M_b]$ at the observed 2024 neighbour price $p_{b,h}$:
+$$\text{objective} \mathrel{+}= \sum_{b,h} p_{b,h}\,(m_{b,h} - e_{b,h}), \qquad \text{balance: } \dots + \sum_b (m_{b,h} - e_{b,h}) \dots$$
+$\bar E_b$ and $\bar M_b$ are the largest hourly scheduled exchanges observed on each border in 2024 (ENTSO-E, total commercial schedules), a proxy for the capacity made available to the market. Flows with Great Britain (no price on ENTSO-E since 2021) are fixed at their observed 2024 values. Neighbour prices are exogenous: France is a price-taker towards Europe. This is a strong assumption, especially with 2035 demand, and results are shown with and without trade.
+
+Curtailment is limited to run-of-river output ($z_h \le R_h$), so the model cannot import at negative prices and throw the energy away; wind and solar are curtailed through $x_{g,h} \le A_{g,h}K_g$.
+
+**Pumped storage (existing).** Turbine and pump power $P^{ps}$ = installed capacity reported to ENTSO-E (5.06 GW). Round-trip efficiency $\eta^{ps}$ = 2024 turbined energy / pumped energy (eCO2mix), split equally between pumping and turbining. Energy capacity $E^{ps}$ = the range (max − min) of the reservoir level implied by the observed 2024 schedule, $L_t = \sum_{\tau \le t} (\sqrt{\eta^{ps}}\,\text{pump}_\tau - \text{turbine}_\tau/\sqrt{\eta^{ps}})$: the smallest reservoir that could have run the 2024 schedule. Natural inflows into mixed plants are ignored.
+
+**Battery power and energy costs.** NREL's bottom-up model for a 4 h system gives an energy component of 241 $/kWh and a power component of 372 $/kW (2024$), so the power share of a 4 h system's cost is $s_P = 372/(4\cdot 241 + 372) = 0.278$. This share is applied to the NEA/EPRI France 4 h cost: $c^P = s_P\,c^{fix}_{4h}$ per MW and $c^E = (1-s_P)\,c^{fix}_{4h}/4$ per MWh. $K^P$ and $K^E$ are then free; the only link is $q^c_h, q^d_h \le K^P$ and $\ell_h \le K^E$.
