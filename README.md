@@ -57,6 +57,36 @@ Most of the theoretical 15-minute value is lost with a naive forecast: D-1 price
 
 ![Example day](results/fig_typical_day.png)
 
+### What if the battery is not alone? (price-taker check)
+
+Everything above assumes a price-taker: one 1 MW battery that does not move prices. France had **1.6 GW** of batteries in service at the end of 2025 ([RTE](https://analysesetdonnees.rte-france.com/en/annual-review-2025/generation)). To see how much a fleet would compress the spreads it trades on:
+
+1. Estimate how the day-ahead price moves with residual load (load − wind − solar, RTE eCO2mix) within a day, with day fixed effects: **≈ 5.3 €/MWh per GW** over 2023–2026 (4.0–7.4 by year, within-day R² 0.50–0.61).
+2. Solve the competitive equilibrium of a fleet of identical 2-hour batteries with perfect foresight: every battery is a price-taker, but the fleet's charging raises and its discharging lowers prices by that slope.
+
+| Fleet doing day-ahead arbitrage | 2024: revenue per MW (share of price-taker) | 2025 | Mean daily price spread compressed by (2025) |
+|---|---|---|---|
+| 0.5 GW | 38,995 (87%) | 51,889 (89%) | 5% |
+| **1.6 GW** (French fleet, end 2025) | **29,817 (66%)** | **41,244 (70%)** | **15%** |
+| 5 GW | 16,495 (37%) | 24,731 (42%) | 36% |
+| 10 GW | 9,009 (20%) | 14,219 (24%) | 52% |
+
+€/MW/yr, perfect foresight. If the whole current fleet did only day-ahead arbitrage, each MW would earn roughly a third less than the price-taker figure, and the 14 GW connection queue reported by RTE would compress spreads much further. This is a rough, reduced-form estimate: one linear slope for all hours, prices that already include today's batteries, and no reaction from neighbours, hydro or demand beyond what the historical relation captures. Method in [`docs/model.md`](docs/model.md) (extension D); source: [`results/price_impact_fleet.csv`](results/price_impact_fleet.csv), [`results/price_impact_slope.csv`](results/price_impact_slope.csv).
+
+### Day-ahead arbitrage is not where most battery revenue comes from
+
+In practice, French batteries earn most of their revenue from balancing reserves, not from the day-ahead market. Modo Energy's France benchmark, as reported by [Solmeria (2026)](https://solmeria.co/en/studies/standalone-bess-france-2026/france-bess-revenues-afrr), puts a 2-hour battery at about **€328k/MW gross** over the twelve months to autumn 2026:
+
+| Revenue stream | k€/MW | Share |
+|---|---|---|
+| aFRR capacity | 192 | 59% |
+| aFRR energy | 54 | 16% |
+| FCR | 24 | 7% |
+| Day-ahead arbitrage | 54 | 16% |
+| Intraday arbitrage | 4 | 1% |
+
+(Gross, before aggregator fees and operating costs; capacity mechanism ≈ 9 k€/MW not included; the source does not say whether the figures are modelled or observed.) So day-ahead arbitrage, the subject of this backtest, is roughly a sixth of a real battery's revenue. A real asset also splits its capacity between services, which is one reason its day-ahead revenue (54 k€/MW) is below this project's persistence result for 2026 (73 k€/MW/yr with the full battery on day-ahead). Reserve markets are small (Solmeria reports a national aFRR need of about 750 MW) and are the first to saturate as the fleet grows, which would push more batteries towards wholesale arbitrage, where the price-impact estimate above applies.
+
 ### Sensitivity (one parameter at a time, 2023-01 to 2026-11, €/MW/yr)
 
 | Parameter | Values | Perfect foresight | Persistence |
@@ -87,7 +117,8 @@ Without a binary variable, the LP can charge and discharge in the same period an
 
 All sources are in [`docs/assumptions.md`](docs/assumptions.md).
 
-- Price-taker; day-ahead market only (no intraday, balancing or reserve revenue); no grid fees or taxes.
+- **Price-taker** in the main results: a single 1 MW battery does not move prices. A fleet the size of today's French batteries would earn about 20–35% less per MW from day-ahead arbitrage (see the price-taker check above).
+- **Day-ahead only**: no aFRR, FCR, intraday or capacity-mechanism revenue, which make up most of a real French battery's income; no grid fees or taxes.
 - Degradation cost 4 €/MWh of charge + discharge throughput, after Schaurecker et al., *Applied Energy* (2026), [arXiv:2504.06932](https://arxiv.org/abs/2504.06932).
 - Round-trip efficiency 90%, SOC limits 0–100%, no daily cycle cap.
 - The rolling-horizon terminal value is a simple heuristic; a different choice would shift the rolling results somewhat.
@@ -105,6 +136,7 @@ python scripts/run_backtest.py         # results/backtest_*.csv, results/rolling
 python scripts/compare_lp_milp.py      # results/lp_vs_milp_by_year.csv
 python scripts/compare_resolution.py   # results/resolution_*.csv
 python scripts/run_sensitivity.py      # results/sensitivity.csv
+python scripts/estimate_price_impact.py  # results/price_impact_*.csv (about 10 min)
 python scripts/make_figures.py         # results/fig_*.png
 ```
 
@@ -112,7 +144,7 @@ Raw data is downloaded on first run and cached in `data/raw/` (not committed).
 
 ## Data
 
-Day-ahead prices for the FR bidding zone from the [Energy-Charts API](https://api.energy-charts.info/) (Fraunhofer ISE), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the API attributes the data to Bundesnetzagentur | SMARD.de. Prices for 2026-11-21 are missing in the source, so that day and the next are excluded.
+Day-ahead prices for the FR bidding zone from the [Energy-Charts API](https://api.energy-charts.info/) (Fraunhofer ISE), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the API attributes the data to Bundesnetzagentur | SMARD.de. National load, wind and solar from RTE [eCO2mix](https://odre.opendatasoft.com/explore/dataset/eco2mix-national-cons-def/) via the ODRÉ open-data platform. Prices for 2026-11-21 are missing in the source, so that day and the next are excluded.
 
 ## Author
 

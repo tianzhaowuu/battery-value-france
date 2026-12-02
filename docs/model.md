@@ -137,3 +137,25 @@ For each day $D$ from 2025-10-01 on, with actual 15-min prices $\pi_q$:
 - **Hourly schedule**: average prices per clock hour (grouped by UTC hour, so DST days work), $\bar\pi_h = \frac14\sum_{q\in h}\pi_q$; solve the base MILP with $\Delta t = 1$; hold the same power over the four quarters of each hour.
 
 Both schedules are settled on the actual 15-min prices $\pi_q$. Because a constant-in-the-hour schedule is also feasible in the 15-min model, the 15-min schedule always earns at least as much under perfect foresight; the difference is the value of 15-min resolution. The same comparison is run with persistence forecasts.
+
+## Extension D — Relaxing the price-taker assumption
+
+**Question.** All results above assume one 1 MW battery that does not move prices. France had about 1.6 GW of batteries in service at the end of 2025 (RTE). If a fleet of that size, or larger, did day-ahead arbitrage, how much would it compress the spreads it lives on?
+
+**Price response.** Within a day, model the day-ahead price as locally linear in residual load $R_t$ (load − wind − solar):
+
+$$\lambda_t = a_d + \beta R_t + \varepsilon_t ,$$
+
+with a day fixed effect $a_d$ (fuel and CO₂ prices, season, nuclear availability) and slope $\beta$ (€/MWh per MW), estimated by OLS on within-day deviations, hourly, using RTE eCO2mix data.
+
+**Fleet.** $N$ MW of identical batteries, each with per-MW schedule $(c_t, p_t)$, change residual load by $N(c_t - p_t)$, so prices become
+
+$$\lambda'_t = \lambda_t + \beta N (c_t - p_t).$$
+
+**Competitive equilibrium.** If every battery is small and takes $\lambda'$ as given, the equilibrium schedule maximises
+
+$$\sum_t \Big[\lambda_t (p_t - c_t) - \tfrac{\beta N}{2}(p_t - c_t)^2\Big]\Delta t - c^{deg}\sum_t (p_t + c_t)\Delta t$$
+
+subject to the base-model constraints (LP relaxation; with $c^{deg} = 4$ the LP and MILP coincide on almost all days). Its first-order conditions are exactly "each battery optimises against $\lambda'$". The quadratic term is convex, and is linearised with tangent cuts so that HiGHS can solve it as an LP. Revenue per MW is then evaluated at the equilibrium prices $\lambda'$.
+
+**Limits.** Perfect foresight; one linear slope for all hours and years; prices observed in 2023–2026 already include the existing batteries' effect; neighbouring countries, hydro and demand response are only in $\beta$ to the extent they show up in the historical relation; the slope is a reduced-form correlation, not a causal supply curve.

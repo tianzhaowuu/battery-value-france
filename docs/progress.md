@@ -56,3 +56,19 @@
 - ENTSO-E API access (requested via project chat); switch the primary source when the key arrives and check prices match Energy-Charts.
 - `docs/cv_lines.md` and `docs/interview_notes.md`.
 - Phase 2: price forecasting (and use the rolling horizon in phase 2 backtests).
+
+## 2026-12-02 — Session 2: price-taker check and revenue context
+
+**Done**
+- `load_eco2mix_hourly` (ODRÉ eCO2mix, consolidated + real-time), `bvf/price_impact.py` (within-day slope; fleet competitive equilibrium with tangent-linearised quadratic term), `scripts/estimate_price_impact.py`, 3 new tests.
+- Slope of day-ahead price on residual load: 5.3 €/MWh per GW (4.0–7.4 by year).
+- Fleet of 1.6 GW (French fleet end 2025, RTE) doing day-ahead arbitrage with perfect foresight: 66–80% of price-taker revenue per MW; mean daily spread −9% to −18%.
+- README: price-taker section, revenue-stack comparison (Modo Energy via Solmeria: aFRR ≈ 75% of a 2 h battery's gross revenue, day-ahead ≈ 16%), limitations rewritten.
+
+**Notes**
+- Clean Horizon's French storage index PDF could not be read (no PDF renderer on this machine); not cited.
+
+**Next**
+- ENTSO-E key → switch data source and cross-check.
+- `docs/cv_lines.md`, `docs/interview_notes.md`.
+- Phase 2.
