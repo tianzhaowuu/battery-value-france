@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from bvf.features import FEATURES, build_feature_table
 from bvf.timeutils import clean_prices
@@ -48,3 +49,20 @@ def test_lgbm_forecasts_for_a_month_ignore_that_month_and_later() -> None:
     march = table["day"].dt.month == 3
     idx = table.index[march]
     np.testing.assert_allclose(base.loc[idx].to_numpy(), pert.loc[idx].to_numpy())
+
+
+def test_load_features_align_by_hour_and_day() -> None:
+    from bvf.features import load_features
+
+    # Hourly load forecast in UTC; a 15-min day in Paris time (DST change day 2025-10-26: 25 h).
+    load = pd.Series(np.arange(24 * 5, dtype=float),
+                     index=pd.date_range("2025-10-24", periods=24 * 5, freq="h", tz="UTC"))
+    day = pd.Timestamp("2025-10-26", tz="Europe/Paris")
+    idx = pd.date_range(day, day + pd.Timedelta(hours=25), freq="15min", inclusive="left")
+    f = load_features(idx, load)
+    assert len(f) == 100
+    hour_vals = load.reindex(idx.tz_convert("UTC").floor("h"))
+    np.testing.assert_array_equal(f["load_fc"].to_numpy(), hour_vals.to_numpy())
+    assert (f["load_fc"].to_numpy()[:4] == f["load_fc"].iloc[0]).all()
+    assert f["load_fc_max"].iloc[0] == hour_vals.max()
+    assert f["load_fc_mean"].iloc[0] == pytest.approx(hour_vals.unique().mean())

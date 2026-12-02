@@ -10,9 +10,11 @@ A 1 MW / 2 MWh battery trading only on the French day-ahead market, January 2023
 | **Share reachable with information available at gate closure** (D-1 prices as forecast) | **69%** (65–73% in 2023–2026) |
 | **Extra revenue from carrying energy across midnight** (rolling 48 h horizon vs. fixed 50% SOC, D-1 prices) | **+17%** |
 
+Better forecasts close part of the gap: a LightGBM price forecast lifts the reachable share from 70% to 79% of perfect foresight (2024-01 to 2026-11), and 83% with the rolling horizon. Value depends on getting the **shape of the day** right, not on MAE (phase 2 below).
+
 ![Cumulative revenue by strategy](results/fig_cumulative_revenue.png)
 
-> Phase 1 (day-ahead arbitrage backtest) is complete; phase 2 (price forecasting and the value of forecast accuracy) has first results below; phase 3 (French capacity expansion in Julia/JuMP, cross-checked with NEA's Posy2.jl) is next.
+> Phase 1 (day-ahead arbitrage backtest) is complete; phase 2 (price forecasting and the value of forecast accuracy) is below; phase 3 (French capacity expansion in Julia/JuMP, cross-checked with NEA's Posy2.jl) is next.
 
 ## Results
 
@@ -101,9 +103,9 @@ Base case in bold. Source: [`results/sensitivity.csv`](results/sensitivity.csv).
 
 Without a binary variable, the LP can charge and discharge in the same period and "burn" energy through efficiency losses, which pays when prices are negative. With zero degradation cost the LP does this in 82–1,158 periods per year and overstates revenue by 0.05–0.24%. With the base-case degradation cost of 4 €/MWh, burning 0.1 MWh of net grid energy costs 1.9 MWh of throughput and only pays at deeply negative prices: it never happens in 2023–2025 and appears on 4 days in 2026 (34 periods, +0.07%). Source: [`results/lp_vs_milp_by_year.csv`](results/lp_vs_milp_by_year.csv).
 
-## Phase 2 — Price forecasting and the value of accuracy (first results)
+## Phase 2 — Price forecasting and the value of accuracy
 
-Test period 2024-01 to 2026-11 (1,061 days). Each forecast schedules the battery (daily MILP, 50% SOC at midnight) and is settled at actual prices. LightGBM uses **only past prices and calendar features**, all published before gate closure, and is retrained every month on all earlier data (expanding window). Load and wind/solar forecasts are left out until their publication times are verified ([`docs/model.md`](docs/model.md), phase 2).
+Test period 2024-01 to 2026-11 (1,061 days). Each forecast schedules the battery (daily MILP, 50% SOC at midnight) and is settled at actual prices. LightGBM uses **only past prices and calendar features**, all published before gate closure, and is retrained every month on all earlier data (expanding window). Load and wind/solar forecasts are left out of the main model until their publication times are verified; a load forecast is tested separately below ([`docs/model.md`](docs/model.md), phase 2).
 
 | Forecast | MAE (€/MWh) | Revenue (€/MW/yr) | Share of perfect foresight | Revenue in negative-price periods |
 |---|---|---|---|---|
@@ -123,6 +125,46 @@ MAE is the mean of daily MAEs. Source: [`results/forecast_value.csv`](results/fo
 - Real forecasts sit in between: persistence and seasonal naive have very different MAEs (23.6 vs 35.1) but earn the same. What matters is getting the **intraday shape** right, especially which hours are cheapest and most expensive; a forecast should be judged on that, not on MAE.
 
 Negative prices: LightGBM is not more accurate than persistence in negative-price periods (MAE 20.8 vs 20.1 €/MWh); its gain comes from the rest of the day. Source: [`results/noise_experiment.csv`](results/noise_experiment.csv).
+
+### Measuring the shape of the forecast
+
+Three metrics that ignore the daily level ([`docs/model.md`](docs/model.md)): **shape MAE** (MAE after removing each day's mean), **rank correlation** within the day, and **extreme-period hit rate** (share of the 2 h cheapest and 2 h most expensive actual periods that the forecast also puts there).
+
+| Forecast | MAE | Shape MAE | Rank correlation | Extreme-period hit rate | Share of perfect foresight |
+|---|---|---|---|---|---|
+| LightGBM | 21.7 | 14.0 | 0.84 | 54% | 79% |
+| Persistence (D-1) | 23.6 | 17.5 | 0.76 | 49% | 70% |
+| Seasonal naive (D-7) | 35.1 | 18.6 | 0.78 | 46% | 70% |
+
+Daily means, 1,061 days. The shape metrics put persistence and seasonal naive close together, as their revenues are; MAE does not.
+
+Which metric explains the revenue lost on a given day (regret = perfect-foresight revenue − realised revenue)? Spearman correlation over all 4,244 (day, forecast) pairs:
+
+| Metric | vs. regret in € | vs. regret as share of that day's perfect-foresight revenue |
+|---|---|---|
+| MAE | 0.42 | 0.13 |
+| Shape MAE | 0.52 | 0.07 |
+| Rank correlation | −0.42 | **−0.63** |
+| Extreme-period hit rate | −0.35 | −0.41 |
+
+Regret in euros mostly tracks how volatile the day is (volatile days have large errors and large spreads to lose). Once that is removed, **rank correlation is the best single predictor of how much of the day's value a forecast captures**, and plain MAE says almost nothing. Source: [`results/metric_vs_regret.csv`](results/metric_vs_regret.csv), [`results/forecast_value.csv`](results/forecast_value.csv).
+
+### Does a load forecast help? (look-ahead sensitivity)
+
+Adding RTE's J-1 national load forecast for day D (value per hour, daily mean, min, max) to LightGBM changes almost nothing: MAE 21.9 vs 21.7, 79.1% vs 79.0% of perfect foresight. This is an upper bound on what the feature could add, because RTE updates this forecast during the day and the archived value may be later than gate closure. Recent prices and the calendar already carry most of the load signal. The ENTSO-E day-ahead load forecast (published by law 2 h before gate closure) can replace it with `python scripts/run_forecast.py --load-source entsoe` once the API key is in `.env`.
+
+### Forecasts in the rolling horizon
+
+The same forecasts in the 48 h rolling horizon (SOC carried over, terminal value of stored energy; the D+1 half of the window repeats the forecast of D):
+
+| Forecast | Daily, 50% SOC at midnight (€/MW/yr) | Rolling 48 h (€/MW/yr) | Gain | Share of rolling perfect foresight |
+|---|---|---|---|---|
+| Perfect foresight | 67,043 | 73,844 | +10.1% | 100% |
+| **LightGBM** | 52,934 | **61,225** | +15.7% | **83%** |
+| Persistence (D-1) | 46,852 | 53,365 | +13.9% | 72% |
+| Seasonal naive (D-7) | 46,645 | 53,501 | +14.7% | 72% |
+
+The best tradable setup in this project, LightGBM with a rolling horizon, earns about **61k €/MW/yr** from day-ahead arbitrage over 2024–2026, 83% of the rolling perfect-foresight bound. Check: rolling persistence and perfect foresight reproduce phase 1's rolling results on 1,057 of 1,061 days; the other 4 differ only because the series start and data gaps differ. Source: [`results/forecast_rolling_value.csv`](results/forecast_rolling_value.csv).
 
 ## Method
 
@@ -145,7 +187,7 @@ All sources are in [`docs/assumptions.md`](docs/assumptions.md).
 - Degradation cost 4 €/MWh of charge + discharge throughput, after Schaurecker et al., *Applied Energy* (2026), [arXiv:2504.06932](https://arxiv.org/abs/2504.06932).
 - Round-trip efficiency 90%, SOC limits 0–100%, no daily cycle cap.
 - The rolling-horizon terminal value is a simple heuristic; a different choice would shift the rolling results somewhat.
-- Phase 2 forecasts use only past prices and calendar features; adding fundamentals (load, wind and solar forecasts, fuel prices) is the obvious next step once their publication times are verified.
+- Phase 2 forecasts use only past prices and calendar features. A load forecast added almost nothing even with possible look-ahead; wind and solar forecasts, fuel and carbon prices are untested because their publication times are not verified.
 - Prices currently come from the Energy-Charts API (Fraunhofer ISE); ENTSO-E Transparency Platform is the intended primary source.
 
 ## Reproduce
@@ -161,7 +203,8 @@ python scripts/compare_resolution.py   # results/resolution_*.csv
 python scripts/run_sensitivity.py      # results/sensitivity.csv
 python scripts/estimate_price_impact.py  # results/price_impact_*.csv (about 10 min)
 python scripts/run_forecast.py         # data/processed/forecasts.csv, results/forecast_accuracy.csv
-python scripts/run_forecast_backtest.py  # results/forecast_*.csv, results/noise_experiment.csv
+python scripts/run_forecast_backtest.py  # results/forecast_*.csv, noise_experiment.csv, metric_vs_regret.csv (about 7 min)
+python scripts/compare_price_sources.py  # results/price_source_check.csv (needs ENTSOE_API_KEY in .env)
 python scripts/make_figures.py         # results/fig_*.png
 ```
 

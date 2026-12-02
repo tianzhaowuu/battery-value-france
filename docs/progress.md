@@ -89,3 +89,23 @@
 - Add fundamentals with verified publication times (ENTSO-E load forecast once the key arrives); labelled look-ahead sensitivity with RTE J-1.
 - Rolling-horizon version of the forecast backtest (needs a D+1 forecast).
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
+
+## 2026-12-02 — Session 2 (cont.): phase 2 extensions
+
+**Done**
+- ENTSO-E API approved; key not yet in `.env` (user will add it). Wrote `load_entsoe` (monthly CSV cache, key read from `.env`) and `scripts/compare_price_sources.py` (hour-by-hour check of Energy-Charts vs ENTSO-E). **Both untested until the key is set.**
+- `bvf/metrics.py`: shape MAE, within-day rank correlation, extreme-period hit rate (k = periods to fill the battery); 4 tests.
+- Load-forecast features (`LOAD_FEATURES`, aligned by UTC hour to avoid DST ambiguity; 1 test) and `run_forecast.py --load-source {rte_j1, entsoe}`; RTE J-1 (`prevision_j1`, ODRÉ) used as a labelled look-ahead sensitivity.
+- `run_forecast_backtest.py`: daily metrics, metric-vs-regret correlations, 48 h rolling horizon with forecasts (D+1 half repeats the forecast of D).
+- README phase 2 rewritten; model.md has the math for all three extensions. 50 tests pass.
+
+**Findings (2024-01 to 2026-11, 1,061 days)**
+- Shape MAE: LightGBM 14.0, persistence 17.5, seasonal naive 18.6 (matches revenue ranking better than MAE).
+- Spearman with regret as a share of the day's PF revenue: rank correlation −0.63, hit rate −0.41, MAE 0.13, shape MAE 0.07. In euros, regret mostly tracks volatility.
+- RTE J-1 load forecast adds nothing (79.1% vs 79.0% of PF), despite possible look-ahead.
+- Rolling horizon: LightGBM 61.2k €/MW/yr (83% of rolling PF 73.8k), +15.7% vs daily. Rolling persistence/PF reproduce phase 1 on 1,057/1,061 days.
+
+**Next**
+- When the key is in `.env`: `python scripts/compare_price_sources.py`, then `python scripts/run_forecast.py --load-source entsoe`.
+- Optional: train on a shape-aware target (e.g. demeaned prices) and see if rank correlation improves.
+- `docs/cv_lines.md`, `docs/interview_notes.md`.

@@ -164,7 +164,7 @@ subject to the base-model constraints (LP relaxation; with $c^{deg} = 4$ the LP 
 
 # Phase 2 — Price forecasting and the value of accuracy
 
-**Status: in progress.**
+**Status: in progress (first results in README; extensions below).**
 
 ## Question
 
@@ -212,3 +212,23 @@ MAE alone does not determine revenue: adding the same constant to every price of
 - **Daily level error**: $\varepsilon_t = \varepsilon_D \sim \mathcal N(0,\sigma^2)$, the same for all periods of a day. This has the same MAE but leaves the shape intact, so revenue should not change.
 
 Plotting share of perfect foresight against MAE for a grid of $\sigma$ gives a curve; its slope near the MAE of the real forecasts is the value of 1 €/MWh of MAE (€/MW/yr). The real forecasts are placed on the same chart.
+
+## Shape-aware accuracy metrics
+
+The noise experiment shows that the level of a day's forecast does not matter for arbitrage; only its shape does. For a day with actual prices $\pi_t$ and forecast $\hat\lambda_t$, $t = 1..n$, three metrics ignore the level:
+
+- **Shape MAE** (demeaned MAE): $\frac1n\sum_t \big|(\hat\lambda_t - \bar{\hat\lambda}) - (\pi_t - \bar\pi)\big|$, where bars are daily means. A pure level error gives 0.
+- **Rank correlation**: Spearman correlation between $\hat\lambda$ and $\pi$ within the day.
+- **Extreme-period hit rate**: let $k = \lceil (E/P)/\Delta t\rceil$ be the number of periods needed to fully charge (2 h → 2 hourly or 8 quarter-hour periods). With $L_k(x)$ the $k$ cheapest and $H_k(x)$ the $k$ most expensive periods of $x$,
+  $$\text{hit} = \frac{|L_k(\hat\lambda)\cap L_k(\pi)| + |H_k(\hat\lambda)\cap H_k(\pi)|}{2k}.$$
+  Ties are broken by period order.
+
+**Which metric explains value?** Daily regret is $R_D = \text{revenue}^{PF}_D - \text{revenue}^{m}_D$ (€). Volatile days have both larger forecast errors and larger regrets in euros, so regret is also measured as a share of what was available, $R_D / \text{revenue}^{PF}_D$ (days with $\text{revenue}^{PF}_D > 0$). For each metric, the Spearman correlation with both forms of regret across all (day, model) pairs of the real forecasts is reported, and the same metrics are added to the noise experiment.
+
+## Forecasts in the rolling horizon
+
+Extension A (48 h window, terminal value, SOC carried over) is rerun with each forecast. At gate closure of D only a forecast of D exists; the D+1 half of the window is filled with the same forecast of D, matched by clock time (`map_by_clock`). This uses no extra information: the persistence version is then identical to phase 1's rolling persistence, which is used as a check. Perfect foresight uses actual prices of D and D+1, as before.
+
+## Look-ahead sensitivity: RTE J-1 load forecast
+
+To bound what a load forecast could add, a second LightGBM model also gets RTE's J-1 national load forecast for day D (eCO2mix `prevision_j1`): the value at period $t$, and the day's mean, minimum and maximum. RTE updates this forecast several times a day and ODRÉ keeps one value, so it may include information from after gate closure. Results are labelled **look-ahead sensitivity**, not a tradable strategy. The ENTSO-E day-ahead load forecast (due 2 h before gate closure) replaces it once the API key is set up.
