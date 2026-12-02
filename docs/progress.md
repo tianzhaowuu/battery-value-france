@@ -109,3 +109,22 @@
 - When the key is in `.env`: `python scripts/compare_price_sources.py`, then `python scripts/run_forecast.py --load-source entsoe`.
 - Optional: train on a shape-aware target (e.g. demeaned prices) and see if rank correlation improves.
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
+
+## 2026-12-02 — Session 3: ENTSO-E check, phase 3 start
+
+**Done**
+- ENTSO-E key in `.env` (user). `compare_price_sources.py`: Energy-Charts = ENTSO-E on all 64,899 periods 2023-01..2026-11 (2026-11-21 missing in both). `.env` read with utf-8-sig (Notepad BOM).
+- Installed juliaup (winget) + Julia 1.13.4; `julia/` project with JuMP 1.32, HiGHS, CSV, DataFrames (Manifest committed). `pypdf` added to the bvf env (to read the NEA/EPRI PDF; not in environment.yml).
+- `julia/src/battery.jl` + 9 tests; `compare_battery.jl`: identical to Pyomo on 1,427 days. `docs/julia_primer.md`.
+- Phase 3 maths in `model.md`; inputs in `assumptions.md`; France costs transcribed to `config/costs_nea_cge2025.csv` (components add up to LCOE).
+- `prepare_system_data.py` (2024: 440 TWh, peak 85 GW, wind CF 22.7%, solar CF 12.7%), `julia/src/capacity.jl`, `run_scenarios.jl` (14 nuclear levels, ~10 min), phase 3 figure + README section.
+
+**Findings (v1, 2024 weather/demand, no interconnection)**
+- Least cost at 61.4 GW nuclear (all LTO), 47.6 USD/MWh; within 1%: 60 and 61.4 GW of the grid tested. EPR2, PV and batteries never built.
+- Battery value 49–88k USD/MW/yr, 61–99% from 24 scarcity hours at the 4,000 cap.
+
+**Next**
+- ENTSO-E load-forecast model (running), then README phase 2 update.
+- Phase 3 v2: offshore wind profile (ENTSO-E actual generation per type), interconnection (at least a simple import/export with neighbours' prices or a capacity limit), pumped storage (sourced), 2035 demand (RTE Bilan prévisionnel, to verify), battery power/energy cost split (NREL ATB spreadsheet or Cole et al. 2025), VoLL / scarcity sensitivity, weather year 2023.
+- Posy2.jl cross-check (separate Julia environment to avoid dependency conflicts).
+- `docs/cv_lines.md`, `docs/interview_notes.md`.
