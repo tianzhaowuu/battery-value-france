@@ -14,7 +14,7 @@ Better forecasts close part of the gap: a LightGBM price forecast lifts the reac
 
 ![Cumulative revenue by strategy](results/fig_cumulative_revenue.png)
 
-> Phase 1 (day-ahead arbitrage backtest) is complete; phase 2 (price forecasting and the value of forecast accuracy) is below; phase 3 (French capacity expansion in Julia/JuMP, cross-checked with NEA's Posy2.jl) is next.
+> Phase 1 (day-ahead arbitrage backtest) is complete; phase 2 (price forecasting and the value of forecast accuracy) is below; phase 3 (French capacity expansion in Julia/JuMP, cross-checked with NEA's Posy2.jl, tested on three weather years and with neighbours whose prices react to French trade) is below.
 
 ## Results
 
@@ -174,41 +174,58 @@ The same forecasts in the 48 h rolling horizon (SOC carried over, terminal value
 
 The best tradable setup in this project, LightGBM with a rolling horizon, earns about **61k €/MW/yr** from day-ahead arbitrage over 2024–2026, 83% of the rolling perfect-foresight bound. Check: rolling persistence and perfect foresight reproduce phase 1's rolling results on 1,057 of 1,061 days; the other 4 differ only because the series start and data gaps differ. Source: [`results/forecast_rolling_value.csv`](results/forecast_rolling_value.csv).
 
-## Phase 3 — French capacity expansion in Julia/JuMP (work in progress, v2)
+## Phase 3 — French capacity expansion in Julia/JuMP (v3)
 
 **Julia check.** The phase 1 battery MILP rewritten in JuMP ([`julia/src/battery.jl`](julia/src/battery.jl)) gives the same perfect-foresight revenue as the Pyomo model on all 1,427 days (largest daily difference 0.00005, from CSV rounding). Source: [`results/julia_vs_python_battery.csv`](results/julia_vs_python_battery.csv). A short Python/MATLAB-to-Julia guide is in [`docs/julia_primer.md`](docs/julia_primer.md).
 
-**Model** ([`docs/model.md`](docs/model.md), phase 3; [`julia/src/capacity.jl`](julia/src/capacity.jl)): one zone, 8,784 hours of 2024 weather (demand shape, wind, solar, offshore wind, nuclear availability, hydro), least-cost investment in nuclear (life extension of the existing 61.4 GW first, then new EPR2), onshore and offshore wind, solar PV, CCGT, OCGT and batteries whose power (MW) and energy (MWh) are sized separately. Costs are France's rows of OECD NEA & EPRI, *The Costs of Generating Electricity 2025* (5% discount rate, USD 50/t CO2); the battery cost is split between power and energy with NREL's 2025 figures. Since v2 the model also has:
-- **2035 demand**: the 2024 hourly profile scaled to 580 TWh (RTE, Bilan prévisionnel 2025, "décarbonation rapide").
-- **Interconnections**: France trades with BE, DE-LU, CH, IT-North and ES at their observed 2024 day-ahead prices, up to the largest scheduled exchange seen on each border in 2024; flows with GB are fixed at their 2024 values. France is a price-taker towards its neighbours.
-- **Existing pumped storage**: 5.06 GW, with a reservoir (446 GWh) and round trip (0.89) inferred from the 2024 eCO2mix pumping and turbining schedule.
+**Model** ([`docs/model.md`](docs/model.md), phase 3; [`julia/src/capacity.jl`](julia/src/capacity.jl)): one zone, one year of hourly weather (demand shape, wind, solar, offshore wind, nuclear availability, hydro), least-cost investment in nuclear (life extension of the existing 61.4 GW first, then new EPR2), onshore and offshore wind, solar PV, CCGT, OCGT and batteries whose power (MW) and energy (MWh) are sized separately. Costs are France's rows of OECD NEA & EPRI, *The Costs of Generating Electricity 2025* (5% discount rate, USD 50/t CO2); the battery cost is split between power and energy with NREL's 2025 figures. The model also has:
+- **2035 demand**: the weather year's hourly profile scaled to 580 TWh (RTE, Bilan prévisionnel 2025, "décarbonation rapide").
+- **Interconnections**: France trades with BE, DE-LU, CH, IT-North and ES up to the largest scheduled exchange seen on each border in the weather year; flows with GB are fixed at their observed values. Neighbour prices are the observed day-ahead prices, converted from EUR to USD at the ECB annual average rate.
+- **Neighbours that react (v3)**: the price France gets on a border falls as France exports more than it did historically and rises as it imports more, $p = p_{\text{obs}} - s\,(n - n_{\text{obs}})$. The slope $s$ is estimated from 2024 ENTSO-E data as the within-day response of each neighbour's price to its residual load: 18 EUR/MWh per GW for Belgium, 15 for Switzerland, 5 for IT-North, 4 for Spain and 3 for Germany-Luxembourg ([`results/neighbour_price_slopes.csv`](results/neighbour_price_slopes.csv)). This is an upper bound (neighbours also trade with each other), so results are shown for $s = 0$ (price-taker), half the estimate and the estimate. The curve is linearised with four steps on each side.
+- **Existing pumped storage**: 5.06 GW, with a reservoir and round trip inferred from that year's eCO2mix pumping and turbining schedule.
+- **Weather years (v3)**: 2023, 2024 and 2025, each with its own demand shape, capacity factors, nuclear availability, hydro, neighbour prices and border flows. Years before 2023 are left out because ENTSO-E has no French offshore wind data for them and 2022 was the energy crisis.
 
 Hourly prices are the duals of the energy balance. Each scenario fixes total nuclear capacity.
 
 ![System cost and battery value vs nuclear capacity](results/fig_capacity_scenarios.png)
 
-Main case, 2035 demand with trade:
+Main case, 2035 demand with trade, 2024 weather, neighbour slope at the estimate:
 
-| Nuclear (GW) | Onshore wind (GW) | Gas (GW) | System cost net of trade (USD/MWh) | CO2 (Mt) | Net imports (TWh) | Mean price (USD/MWh) | Battery value (k USD/MW/yr) | of which scarcity hours |
+| Nuclear (GW) | Onshore wind (GW) | Gas (GW) | System cost net of trade (USD/MWh) | CO2 (Mt) | Net exports (TWh) | Mean price (USD/MWh) | Battery value (k USD/MW/yr) | of which scarcity hours |
 |---|---|---|---|---|---|---|---|---|
-| 0 | 98.5 | 57.3 | 74.2 | 106.8 | 12.9 | 90.9 | 47 | 66% |
-| 20 | 77.1 | 42.0 | 64.0 | 75.8 | 18.4 | 90.3 | 46 | 60% |
-| 40 | 51.7 | 27.8 | 54.0 | 47.6 | 22.9 | 88.8 | 42 | 45% |
-| 50 | 36.9 | 20.9 | 49.2 | 34.8 | 25.7 | 87.5 | 43 | 36% |
-| 60 | 22.6 | 14.2 | 44.5 | 22.7 | 26.1 | 85.6 | 44 | 26% |
-| **61.4 (least cost)** | 20.5 | 13.6 | **43.9** | 21.5 | 25.3 | 85.3 | 44 | 26% |
-| 70 | 9.0 | 8.3 | 50.8 | 12.5 | 20.7 | 83.7 | 46 | 25% |
-| 80 | 0 | 1.5 | 58.9 | 2.1 | 7.7 | 81.3 | 51 | 23% |
+| 0 | 112.4 | 57.5 | 77.3 | 119.1 | 52.0 | 91.2 | 36 | 58% |
+| 20 | 93.1 | 42.6 | 67.0 | 87.6 | 49.5 | 90.7 | 29 | 43% |
+| 40 | 70.9 | 28.8 | 56.9 | 58.5 | 48.6 | 89.8 | 28 | 29% |
+| 50 | 58.9 | 22.4 | 52.0 | 44.9 | 49.3 | 88.8 | 26 | 17% |
+| 60 | 46.6 | 16.1 | 47.2 | 31.8 | 50.7 | 87.6 | 25 | 0% |
+| **61.4 (least cost)** | 44.8 | 15.3 | **46.5** | 30.2 | 51.1 | 87.4 | 25 | 0% |
+| 70 | 34.3 | 10.3 | 53.2 | 19.8 | 54.1 | 86.2 | 27 | 0% |
+| 80 | 21.7 | 4.8 | 61.1 | 8.6 | 58.8 | 84.5 | 30 | 0% |
 
-Source: [`results/capacity_scenarios.csv`](results/capacity_scenarios.csv) (30 runs: three cases × ten nuclear levels, including one with nuclear left free). Battery value is the phase 1 battery (1 MW / 2 MWh, daily MILP, perfect foresight, no degradation cost) run as a price-taker on the model's prices.
+Is it robust? The same 2035 system with other weather years and neighbour slopes, at the least-cost 61.4 GW of nuclear:
 
-What v2 says:
-- **The existing nuclear fleet is the least-cost choice in all three cases**, and it is the only level tested within 1% of the minimum (60 GW is 1.2–2.3% more expensive). New EPR2 capacity is never chosen. The cost curve is steep on both sides: at 80 GW the extra 18.6 GW is new build at about 141 USD/MWh.
-- **Trade changes the battery story more than nuclear does.** Without trade, a 2035 system needs about 18 GW of OCGT for its peak and has 24 hours at the 4,000 cap; 70–91% of the battery's value comes from those hours, and the value is 46–76k USD/MW/yr. With trade, neighbours cover most of the peak, scarcity hours fall to 3–12, and the value drops to 42–51k, mostly from ordinary price spreads. With 2024 demand and trade, it is 33–40k.
-- **No batteries are built in any run.** With the NREL split, a 2 h battery costs about 134k USD/MW/yr in these inputs (0.278 × 209k for power, plus 2 × 0.722 × 209k / 4 for energy), about three times what it earns here from energy arbitrage. Solar PV is not built either.
-- **Read with care.** The price-taker trade lets France buy and sell up to the border limits at 2024 prices in every hour, so gross flows (93–103 TWh of exports and 108–120 TWh of imports in 2035) are larger than in reality; the 2035 demand keeps the 2024 shape; one weather year; no unit commitment; no reserves or balancing markets, where most of a real battery's revenue comes from (see phase 1).
+| Weather year | Neighbour slope | Onshore wind (GW) | Solar PV (GW) | Gas (GW) | System cost (USD/MWh) | Exports / imports (TWh) | Battery value (k USD/MW/yr) | 60 GW instead costs |
+|---|---|---|---|---|---|---|---|---|
+| 2024 | 0 (price-taker) | 27.7 | 0 | 16.1 | 43.2 | 110 / 104 | 39 | +1.4% |
+| 2024 | half | 40.1 | 0 | 15.4 | 45.5 | 103 / 65 | 29 | +1.4% |
+| 2024 | estimate | 44.8 | 0 | 15.3 | 46.5 | 103 / 52 | 25 | +1.4% |
+| 2023 | estimate | 72.8 | 12.0 | 22.3 | 50.3 | 135 / 26 | 26 | +0.9% |
+| 2025 | estimate | 51.2 | 0 | 23.3 | 44.6 | 141 / 37 | 26 | +1.5% |
 
-**Cross-check with NEA's Posy2.jl.** The same 2035 system was rebuilt with Posy2's component builders ([`julia/posy/cross_check.jl`](julia/posy/cross_check.jl), Julia 1.12) and solved for four nuclear levels. With identical conventions, total costs agree to within 2 × 10⁻⁶ and capacities match ([`results/posy_cross_check.csv`](results/posy_cross_check.csv)). Getting there exposed one real modelling difference: our default model was 0.2–0.3% cheaper because Nosy (the layer under Posy2) treats a flow as linear between hourly steps, so a cross-border flow is priced at the average of two neighbouring hourly prices, which removes part of the arbitrage value. In test runs without trade (80 GW of nuclear), the two tools agreed to within 3 × 10⁻⁶ from the start. Details in [`docs/model.md`](docs/model.md).
+![Robustness across weather years and neighbour slopes](results/fig_capacity_robustness.png)
+
+Source: [`results/capacity_scenarios.csv`](results/capacity_scenarios.csv) (70 runs: seven settings × ten nuclear levels, including one with nuclear left free; one file per setting in [`results/capacity/`](results/capacity/)). Battery value is the phase 1 battery (1 MW / 2 MWh, daily MILP, perfect foresight, no degradation cost) run as a price-taker on the model's prices.
+
+What v3 says:
+- **Keeping the existing nuclear fleet is the least-cost choice in every weather year and for every slope.** Nuclear left free always stops at 61.37 GW, and new EPR2 is never built. 60 GW costs 0.9–1.5% more (2.4% with 2024 demand); 70 GW costs 14–16% more, because the extra capacity is new build at about 141 USD/MWh. So the nuclear result does not depend on the weather year or on how neighbours react.
+- **The trade assumption moves the rest of the mix.** When neighbours react, selling more than history pushes their price down and buying more pushes it up, so France stops using them as an unlimited battery: imports fall from 104 to 52 TWh, about 17 GW more onshore wind is built, and the system cost rises from 43.2 to 46.5 USD/MWh. Because the price curve is anchored at observed flows, this setting also keeps trade close to history, which is a limit of the method.
+- **The weather year matters for wind and solar, not for nuclear.** 2023 had low nuclear availability (66% of installed capacity on average) and needs 73 GW of onshore wind, 12 GW of solar and 22 GW of gas. 2025 needs more gas than 2024 for its peaks. Solar PV is built only in those two years.
+- **Battery value with trade is 24–41k USD/MW/yr in every setting**, mostly from ordinary price spreads (no hours at the price cap at 61.4 GW). Without trade it is 48–73k, with 21–22 scarcity hours supplying 73–84% of it. **No batteries are built in any run**: a 2 h battery costs about 134k USD/MW/yr in these inputs, three to five times what it earns here from energy arbitrage.
+- **Read with care.** The price response is linear and estimated, not modelled with the neighbours' own systems; 2023 offshore wind before mid-year is filled from national wind (ENTSO-E has no data); the 2035 demand keeps each weather year's shape; no unit commitment; no reserves or balancing markets, where most of a real battery's revenue comes from (see phase 1).
+
+**Currency fix in v3.** v2 used neighbour prices and the 4,000 price cap in EUR as if they were USD, while all costs are in USD. v3 converts them at the ECB annual average (1.08 USD/EUR for 2023 and 2024, 1.13 for 2025). This and the price response change the v2 numbers: the v2 table had net imports of 8–26 TWh and battery values of 42–51k.
+
+**Cross-check with NEA's Posy2.jl.** The same 2035 system (2024 weather, price-taker neighbours) was rebuilt with Posy2's component builders ([`julia/posy/cross_check.jl`](julia/posy/cross_check.jl), Julia 1.12) and solved for four nuclear levels. With identical conventions, total costs agree to within 2 × 10⁻⁶ and capacities match ([`results/posy_cross_check.csv`](results/posy_cross_check.csv)). Getting there exposed one real modelling difference: our default model is 0.2–0.4% cheaper because Nosy (the layer under Posy2) treats a flow as linear between hourly steps, so a cross-border flow is priced at the average of two neighbouring hourly prices, which removes part of the arbitrage value. In test runs without trade (80 GW of nuclear), the two tools agreed to within 3 × 10⁻⁶ from the start. Details in [`docs/model.md`](docs/model.md).
 
 ## Method
 
@@ -250,15 +267,22 @@ python scripts/run_forecast.py         # data/processed/forecasts.csv, results/f
 python scripts/run_forecast_backtest.py  # results/forecast_*.csv, noise_experiment.csv, metric_vs_regret.csv (about 7 min)
 python scripts/compare_price_sources.py  # results/price_source_check.csv (needs ENTSOE_API_KEY in .env)
 python scripts/export_prices.py        # data/processed/day_ahead_prices.csv (input for Julia)
-python scripts/prepare_system_data.py --year 2024  # data/processed/system_2024.csv
-python scripts/prepare_trade_data.py --year 2024   # data/processed/trade_2024.csv, results/trade_inputs_2024.csv (needs ENTSOE_API_KEY)
+python scripts/prepare_system_data.py --year 2024  # data/processed/system_2024.csv (repeat for 2023 and 2025)
+python scripts/prepare_trade_data.py --year 2024   # data/processed/trade_2024.csv, results/trade_inputs_2024.csv (needs ENTSOE_API_KEY; repeat for 2023 and 2025)
+python scripts/estimate_neighbour_slopes.py --year 2024  # results/neighbour_price_slopes.csv (needs ENTSOE_API_KEY)
 julia --project=julia -e "using Pkg; Pkg.instantiate()"
 julia --project=julia julia/test/runtests.jl
 julia --project=julia julia/scripts/compare_battery.jl  # results/julia_vs_python_battery.csv
-julia --project=julia julia/scripts/run_scenarios.jl    # results/capacity_scenarios.csv (about 2 h)
+julia --project=julia julia/scripts/run_scenarios.jl 2024 2035_trade 1    # results/capacity/2035_trade_2024_s1.csv (about 1 h per run)
+julia --project=julia julia/scripts/run_scenarios.jl 2024 2035_trade 0.5
+julia --project=julia julia/scripts/run_scenarios.jl 2024 2035_trade 0
+julia --project=julia julia/scripts/run_scenarios.jl 2023 2035_trade 1
+julia --project=julia julia/scripts/run_scenarios.jl 2025 2035_trade 1
+julia --project=julia julia/scripts/run_scenarios.jl 2024 2035_no_trade
+julia --project=julia julia/scripts/run_scenarios.jl 2024 2024_trade 1
 julia +1.12 --project=julia/posy -e "using Pkg; Pkg.instantiate()"
 julia +1.12 --project=julia/posy julia/posy/cross_check.jl  # results/posy_cross_check.csv (about 30 min)
-python scripts/make_figures.py         # results/fig_*.png
+python scripts/make_figures.py         # results/fig_*.png, results/capacity_scenarios.csv
 ```
 
 Raw data is downloaded on first run and cached in `data/raw/` (not committed).

@@ -144,3 +144,20 @@
 **Next**
 - Sensitivities: VoLL / scarcity price, weather year 2023, a trade limit (France as price-maker is out of scope; maybe cap net imports).
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
+
+## 2026-12-03 — Session 4: phase 3 v3 (weather years, neighbours that react)
+
+**Done**
+- Currency fix: neighbour prices and the price cap were EUR used as USD. Now converted with the ECB annual average USD/EUR (fetched and cached by `prepare_trade_data.py`).
+- Price-responsive trade in `capacity.jl`: p = p_obs - s (n - n_obs), four tranches each side of the observed net export; s = 0 gives v2 exactly (checked to 1e-13). `scripts/estimate_neighbour_slopes.py`: within-day OLS of neighbour price on residual load (2024 ENTSO-E forecasts, day fixed effects); treated as an upper bound and run at 0, 0.5 and 1 times the estimate.
+- Weather years 2023 and 2025 (system and trade inputs). 2023 offshore filled from national wind for 3,993 hours. ENTSO-E downloads were slow (~1 min per request); a parallel prefetch of the monthly cache helped.
+- `run_scenarios.jl <year> <case> [mult]`, one CSV per setting in `results/capacity/`; `make_figures.py` concatenates them and draws `fig_capacity_robustness.png`. Posy2 cross-check rerun: own model 0.2-0.4% cheaper, within 2e-6 with Nosy's trade convention.
+
+**Findings**
+- 61.37 GW (existing fleet, LTO) is least cost in all seven settings; nuclear left free always stops there. 60 GW: +0.9 to +1.5% (2035), +2.4% (2024 demand).
+- The neighbour slope changes the rest of the mix: at 61.37 GW, imports 104 -> 52 TWh and onshore wind 27.7 -> 44.8 GW from s=0 to s=1; cost 43.2 -> 46.5 USD/MWh.
+- 2023 weather (low nuclear availability) needs 73 GW onshore, 12 GW PV, 22 GW gas. 2025 needs 23 GW gas.
+- Battery value with trade 24-41k USD/MW/yr, no trade 48-73k (73-84% from scarcity hours). No batteries built.
+
+**Next**
+- `docs/cv_lines.md`, `docs/interview_notes.md`; aFRR value (phase 1 extension); README cleanup.
