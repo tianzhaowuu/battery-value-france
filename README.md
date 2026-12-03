@@ -7,6 +7,7 @@
 **In short**
 - **Day-ahead arbitrage is worth €45–59k per MW a year to a 1 MW / 2 MWh battery in 2023–2025 with perfect foresight; about 70% of that is reachable with information available at gate closure.** Carrying energy across midnight adds 7–21%; the 15-minute market adds 18% in theory but only 6% with a naive forecast.
 - **A better price forecast is worth what it gets right about the shape of the day, not its MAE.** LightGBM lifts the reachable share from 70% to 79% (83% with a rolling horizon); within-day rank correlation explains lost value far better than MAE.
+- **For the first MW, a battery that also sells aFRR capacity to RTE earns 3.7 to 15 times its day-ahead-only revenue** (2024–2026, ENTSO-E prices), but the market is small (under 1 GW each way) and already saturating: prices fell from 42 to 10 EUR/MW/h upward between September 2024 and November 2026.
 - **In a least-cost 2035 French system, keeping the existing 61.4 GW nuclear fleet is cheapest in every weather year and trade setting tested, and no batteries are built:** energy arbitrage alone pays a 2-hour battery a fifth to a third of its cost. Real French batteries earn most of their revenue from balancing reserves.
 
 | | 2025 (latest full year) |
@@ -28,9 +29,11 @@ A 1 MW / 2 MWh battery (90% round trip, 4 €/MWh degradation cost) trading only
 | 2025 | 58,539 | 40,236 (69%) | 40,469 (69%) | 20,946 (36%) |
 | 2026 (Jan–Nov, annualised) | 100,772 | 73,252 (73%) | 73,290 (73%) | 36,444 (36%) |
 
-€/MW/yr. With a naive forecast, a greedy heuristic earns as much as the MILP: the forecast, not the optimiser, is the bottleneck. A fleet the size of today's French batteries (1.6 GW) would earn about a third less per MW from day-ahead arbitrage, and day-ahead is only about a sixth of a real French battery's revenue (aFRR is the largest stream).
+€/MW/yr. With a naive forecast, a greedy heuristic earns as much as the MILP: the forecast, not the optimiser, is the bottleneck. A fleet the size of today's French batteries (1.6 GW) would earn about a third less per MW from day-ahead arbitrage.
 
-**Details:** [docs/results_phase1.md](docs/results_phase1.md) (rolling horizon, 15-minute resolution, fleet price impact, revenue stack, sensitivity, LP vs MILP).
+**Adding aFRR capacity.** When the same battery can also sell upward and downward aFRR capacity in RTE's daily auction, it earns 270–560k €/MW/yr with D-1 prices as forecasts, against 37–73k from day-ahead alone, and mostly stops arbitraging. The result depends on how long the battery must sustain full activation ($H$, 0.5–2 h, not verified) and is the value for one MW in a market of under 1 GW.
+
+**Details:** [docs/results_phase1.md](docs/results_phase1.md) (rolling horizon, 15-minute resolution, fleet price impact, revenue stack, aFRR, sensitivity, LP vs MILP).
 
 ## Phase 2 — Price forecasting and the value of accuracy
 
@@ -64,7 +67,7 @@ A least-cost model of the French power system in 2035 (580 TWh of demand), hourl
 All sources are in [`docs/assumptions.md`](docs/assumptions.md).
 
 - **Price-taker** in the main results: a single 1 MW battery does not move prices. A fleet the size of today's French batteries would earn about 30–34% less per MW from day-ahead arbitrage in 2024–2025 (see the price-taker check in [docs/results_phase1.md](docs/results_phase1.md)).
-- **Day-ahead only**: no aFRR, FCR, intraday or capacity-mechanism revenue, which make up most of a real French battery's income; no grid fees or taxes.
+- **Day-ahead only** in the main results. aFRR capacity is added as an extension with a simplified model (no activation energy, holding time not verified, price-taker in a small market); no FCR, intraday or capacity-mechanism revenue; no grid fees or taxes.
 - Degradation cost 4 €/MWh of charge + discharge throughput, after Schaurecker et al., *Applied Energy* (2026), [arXiv:2504.06932](https://arxiv.org/abs/2504.06932).
 - Round-trip efficiency 90%, SOC limits 0–100%, no daily cycle cap.
 - The rolling-horizon terminal value is a simple heuristic; a different choice would shift the rolling results somewhat.
@@ -82,6 +85,8 @@ python scripts/run_backtest.py         # results/backtest_*.csv, results/rolling
 python scripts/compare_lp_milp.py      # results/lp_vs_milp_by_year.csv
 python scripts/compare_resolution.py   # results/resolution_*.csv
 python scripts/run_sensitivity.py      # results/sensitivity.csv
+python scripts/prepare_afrr_data.py    # data/processed/afrr_capacity.csv, results/afrr_inputs.csv (needs ENTSOE_API_KEY)
+python scripts/run_afrr.py             # results/afrr_*.csv (about 10 min)
 python scripts/estimate_price_impact.py  # results/price_impact_*.csv (about 10 min)
 python scripts/run_forecast.py         # data/processed/forecasts.csv, results/forecast_accuracy.csv
 python scripts/run_forecast_backtest.py  # results/forecast_*.csv, noise_experiment.csv, metric_vs_regret.csv (about 7 min)
@@ -109,7 +114,7 @@ Raw data is downloaded on first run and cached in `data/raw/` (not committed).
 
 ## Data
 
-Day-ahead prices for the FR bidding zone from the [Energy-Charts API](https://api.energy-charts.info/) (Fraunhofer ISE), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the API attributes the data to Bundesnetzagentur | SMARD.de. National load, wind and solar from RTE [eCO2mix](https://odre.opendatasoft.com/explore/dataset/eco2mix-national-cons-def/) via the ODRÉ open-data platform. Load forecasts, neighbour prices, cross-border schedules and offshore wind from the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/). Prices for 2026-11-21 are missing in both price sources, so that day and the next are excluded.
+Day-ahead prices for the FR bidding zone from the [Energy-Charts API](https://api.energy-charts.info/) (Fraunhofer ISE), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the API attributes the data to Bundesnetzagentur | SMARD.de. National load, wind and solar from RTE [eCO2mix](https://odre.opendatasoft.com/explore/dataset/eco2mix-national-cons-def/) via the ODRÉ open-data platform. Load forecasts, neighbour prices, cross-border schedules, offshore wind and aFRR capacity prices from the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/). Prices for 2026-11-21 are missing in both price sources, so that day and the next are excluded.
 
 ## Author
 
