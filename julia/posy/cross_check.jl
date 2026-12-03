@@ -17,7 +17,7 @@ module Own
 include(joinpath(@__DIR__, "..", "src", "capacity.jl"))
 end
 using .Own: SystemData, Options, GENERATORS, PRICE_ZONES, row, fixed_cost, variable_cost, demand,
-            load_system, subset, build_model, solve_and_report
+            load_system, subset, build_model, solve_and_report, voll
 using Posy2, Nosy, HiGHS, CSV, DataFrames, Printf, Dates
 import JuMP
 
@@ -57,7 +57,7 @@ function solve_posy(d::SystemData, o::Options)
     end
     makedispatchable("CCGT", elec, s; om_fixed_cost=fom("ccgt"), fuel_cost=vc("ccgt"))
     makedispatchable("OCGT", elec, s; om_fixed_cost=fom("ocgt"), fuel_cost=vc("ocgt"))
-    makedispatchable("Unserved", elec, s; cap=UNSERVED_CAP_MW, fuel_cost=o.voll)
+    makedispatchable("Unserved", elec, s; cap=UNSERVED_CAP_MW, fuel_cost=voll(d, o))
 
     # Existing hydro, dispatched as observed (curtailable at no cost)
     makeintermittentsource("Run of river", elec, s; cap=maximum(d.ror), profile=d.ror ./ maximum(d.ror))
@@ -94,7 +94,8 @@ Posy2 also rounds spot prices to cents. Our model, by default, treats the flow a
 """
 nosy_prices(d::SystemData) = SystemData(d.time_utc, d.demand, d.cf_wind, d.cf_solar, d.cf_offshore, d.nuclear_avail,
     d.ror, d.lake, d.month, (round.(d.neighbour_price; digits=2) .+ circshift(round.(d.neighbour_price; digits=2), (1, 0))) ./ 2,
-    d.export_cap, d.import_cap, d.gb_net_export, d.ps_power, d.ps_energy, d.ps_eta, d.costs)
+    d.observed_net_export, d.export_cap, d.import_cap, d.gb_net_export, d.ps_power, d.ps_energy, d.ps_eta,
+    d.usd_per_eur, d.costs)
 
 function main()
     full = load_system(joinpath(ROOT, "data", "processed", "system_2024.csv"),
@@ -123,7 +124,7 @@ function main()
                 solar_pv_gw=c["solar_pv"] / 1000, ccgt_gw=c["ccgt"] / 1000, ocgt_gw=c["ocgt"] / 1000,
                 battery_gw=r.battery_mw / 1000, price_mean=sum(r.prices) / length(r.prices),
                 max_abs_price_diff_vs_posy2=maximum(abs.(r.prices .- posy.prices)),
-                hours_at_voll=count(>=(o.voll - 1e-6), r.prices), solve_s=t))
+                hours_at_voll=count(>=(voll(d, o) - 1e-6), r.prices), solve_s=t))
             @printf("%-14s %-32s cost %.5f bn USD  rel diff vs Posy2 %+.1e  on %.2f GW  CCGT %.2f GW  max |price diff| %.3g
 ",
                     name, tool, rows[end, :system_cost_bn_usd], rows[end, :rel_diff_vs_posy2], rows[end, :onshore_wind_gw],

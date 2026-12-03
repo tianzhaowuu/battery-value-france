@@ -1,4 +1,4 @@
-# Single-zone capacity expansion with hourly dispatch (docs/model.md, phase 3 and v2 additions).
+# Single-zone capacity expansion with hourly dispatch (docs/model.md, phase 3, v2 and v3 additions).
 
 using JuMP
 using HiGHS
@@ -8,7 +8,7 @@ using Dates
 
 const HOURS_PER_YEAR = 8760.0
 const REPORT_CARBON_PRICE = 50.0  # USD/tCO2 used in the NEA/EPRI tables
-const VOLL = 4000.0               # cost of unserved energy per MWh (SDAC reference max price)
+const VOLL_EUR = 4000.0           # cost of unserved energy, EUR/MWh (SDAC reference max price)
 const PRICE_ZONES = ["BE", "DE_LU", "CH", "IT_NORD", "ES"]
 # NREL (Cole et al. 2025, p. 14): 4 h system = 241 $/kWh energy + 372 $/kW power
 const BATTERY_POWER_SHARE = 372.0 / (4 * 241.0 + 372.0)
@@ -24,13 +24,15 @@ struct SystemData
     ror::Vector{Float64}          # MW, run-of-river
     lake::Vector{Float64}         # MW, observed lake output (monthly budgets)
     month::Vector{Int}
-    neighbour_price::Matrix{Float64}  # H x zones
+    neighbour_price::Matrix{Float64}  # H x zones, USD/MWh
+    observed_net_export::Matrix{Float64}  # H x zones, MW (France -> neighbour, scheduled)
     export_cap::Vector{Float64}       # MW per zone
     import_cap::Vector{Float64}
     gb_net_export::Vector{Float64}    # MW, fixed
     ps_power::Float64                 # MW, pumped storage
     ps_energy::Float64                # MWh
     ps_eta::Float64                   # round trip
+    usd_per_eur::Float64              # ECB annual average of the weather year
     costs::DataFrame
 end
 
@@ -45,11 +47,13 @@ function load_system(system_csv, trade_csv, costs_csv; ps_power_mw::Real)
     tr = CSV.read(trade_csv, DataFrame)
     nrow(s) == nrow(tr) && s.time_utc == tr.time_utc || error("system and trade files are not aligned")
     t = DateTime.(replace.(String.(s.time_utc), "Z" => ""))
-    prices = hcat([tr[!, "price_$z"] for z in PRICE_ZONES]...)
+    fx = only(unique(tr.usd_per_eur))
+    prices = fx .* hcat([tr[!, "price_$z"] for z in PRICE_ZONES]...)   # EUR -> USD
+    net = hcat([tr[!, "exp_$z"] .- tr[!, "imp_$z"] for z in PRICE_ZONES]...)
     eta = sum(tr.ps_turbine_mw) / sum(tr.ps_pump_mw)
     SystemData(t, s.demand_mw, s.cf_wind, s.cf_solar, tr.cf_offshore, s.nuclear_avail, s.ror_mw, s.lake_mw, s.month,
-               prices, [maximum(tr[!, "exp_$z"]) for z in PRICE_ZONES], [maximum(tr[!, "imp_$z"]) for z in PRICE_ZONES],
-               tr.exp_GB .- tr.imp_GB, ps_power_mw, implied_storage(tr.ps_pump_mw, tr.ps_turbine_mw, eta), eta,
+               prices, net, [maximum(tr[!, "exp_$z"]) for z in PRICE_ZONES], [maximum(tr[!, "imp_$z"]) for z in PRICE_ZONES],
+               tr.exp_GB .- tr.imp_GB, ps_power_mw, implied_storage(tr.ps_pump_mw, tr.ps_turbine_mw, eta), eta, fx,
                CSV.read(costs_csv, DataFrame))
 end
 
@@ -74,7 +78,10 @@ Base.@kwdef struct Options
     trade::Bool = true
     pumped_storage::Bool = true
     co2_price::Float64 = REPORT_CARBON_PRICE
-    voll::Float64 = VOLL
+    voll_eur::Float64 = VOLL_EUR
+    # Neighbour price response (docs/model.md, v3): USD/MWh per MW of French net export, one per zone
+    trade_slope::Vector{Float64} = zeros(length(PRICE_ZONES))
+    trade_tranches::Int = 4
     # Switches used by the Posy2.jl cross-check (julia/posy/cross_check.jl):
     battery_duration_h::Union{Nothing,Float64} = nothing  # fix energy = duration x power, or free
     charge_side_losses::Bool = false   # all storage losses on charging (Posy2) instead of sqrt split
@@ -84,7 +91,11 @@ end
 "Keep only hours `idx` (e.g. drop 29 February so that a tool with a 8,760-hour year can read the data)."
 subset(d::SystemData, idx) = SystemData(d.time_utc[idx], d.demand[idx], d.cf_wind[idx], d.cf_solar[idx],
     d.cf_offshore[idx], d.nuclear_avail[idx], d.ror[idx], d.lake[idx], d.month[idx], d.neighbour_price[idx, :],
-    d.export_cap, d.import_cap, d.gb_net_export[idx], d.ps_power, d.ps_energy, d.ps_eta, d.costs)
+    d.observed_net_export[idx, :], d.export_cap, d.import_cap, d.gb_net_export[idx], d.ps_power, d.ps_energy,
+    d.ps_eta, d.usd_per_eur, d.costs)
+
+"Cost of unserved energy in USD/MWh."
+voll(d::SystemData, o::Options) = o.voll_eur * d.usd_per_eur
 
 "Charging and discharging efficiencies for a round trip `rte`."
 efficiencies(rte, o::Options) = o.charge_side_losses ? (rte, 1.0) : (sqrt(rte), sqrt(rte))
@@ -118,8 +129,15 @@ function build_model(d::SystemData, o::Options)
     @variable(m, lake[1:H] >= 0)
     @variable(m, unserved[1:H] >= 0)
     @variable(m, 0 <= curtail[h in 1:H] <= d.ror[h])
-    @variable(m, 0 <= ex[z in 1:Z, h in 1:H] <= (o.trade ? d.export_cap[z] : 0.0))
-    @variable(m, 0 <= im[z in 1:Z, h in 1:H] <= (o.trade ? d.import_cap[z] : 0.0))
+    # Trade: net export n = observed + sum(up tranches) - sum(down tranches), see docs/model.md (v3)
+    Kt = o.trade_tranches
+    nobs = d.observed_net_export
+    up_w = [(d.export_cap[z] - nobs[h, z]) / Kt for z in 1:Z, h in 1:H]
+    dn_w = [(nobs[h, z] + d.import_cap[z]) / Kt for z in 1:Z, h in 1:H]
+    @variable(m, 0 <= tu[z in 1:Z, h in 1:H, k in 1:Kt] <= (o.trade ? up_w[z, h] : 0.0))
+    @variable(m, 0 <= td[z in 1:Z, h in 1:H, k in 1:Kt] <= (o.trade ? dn_w[z, h] : 0.0))
+    n0 = o.trade ? nobs : zeros(H, Z)
+    @expression(m, net_export[z in 1:Z, h in 1:H], n0[h, z] + sum(tu[z, h, k] - td[z, h, k] for k in 1:Kt))
     ps = o.pumped_storage
     @variable(m, 0 <= ps_pump[1:H] <= (ps ? d.ps_power : 0.0))
     @variable(m, 0 <= ps_turb[1:H] <= (ps ? d.ps_power : 0.0))
@@ -150,15 +168,18 @@ function build_model(d::SystemData, o::Options)
     gb = o.trade ? d.gb_net_export : zeros(H)
     @constraint(m, balance[h in 1:H],
         sum(x[g, h] for g in GENERATORS) + d.ror[h] + lake[h] + qd[h] - qc[h] + ps_turb[h] - ps_pump[h] +
-        sum(im[z, h] - ex[z, h] for z in 1:Z) + unserved[h] - curtail[h] == D[h] + gb[h])
+        unserved[h] - curtail[h] == D[h] + gb[h] + sum(net_export[z, h] for z in 1:Z))
 
     @expression(m, emissions, sum(emission_factor(rows[g]) * x[g, h] for g in GENERATORS, h in 1:H))
-    @expression(m, trade_cost, sum(d.neighbour_price[h, z] * (im[z, h] - ex[z, h]) for z in 1:Z, h in 1:H))
+    p, sl = d.neighbour_price, o.trade_slope
+    @expression(m, trade_cost, sum(-p[h, z] * n0[h, z] +
+        sum(-(p[h, z] - sl[z] * (k - 0.5) * up_w[z, h]) * tu[z, h, k] +
+             (p[h, z] + sl[z] * (k - 0.5) * dn_w[z, h]) * td[z, h, k] for k in 1:Kt) for z in 1:Z, h in 1:H))
 
     @objective(m, Min,
         sum(fixed_cost(rows[g]) * K[g] for g in GENERATORS) + cP * KP + cE * KE +
         sum(variable_cost(rows[g], o.co2_price) * x[g, h] for g in GENERATORS, h in 1:H) +
-        trade_cost + o.voll * sum(unserved))
+        trade_cost + voll(d, o) * sum(unserved))
     return m
 end
 
@@ -171,7 +192,8 @@ function solve_and_report(m::Model, d::SystemData, o::Options)
     gen = Dict(g => sum(value(x[g, h]) for h in 1:H) for g in GENERATORS)
     # For a minimisation, the dual of the balance equality is d(total cost)/d(demand_h): the price.
     prices = [dual(m[:balance][h]) for h in 1:H]
-    exports = sum(value.(m[:ex])); imports = sum(value.(m[:im]))
+    n = value.(m[:net_export])
+    exports = sum(max.(n, 0.0)); imports = sum(max.(-n, 0.0))
     (capacity_mw=Dict(g => value(m[:K][g]) for g in GENERATORS),
      battery_mw=value(m[:KP]), battery_mwh=value(m[:KE]),
      generation_mwh=gen, unserved_mwh=sum(value.(m[:unserved])), curtail_mwh=sum(value.(m[:curtail])),
