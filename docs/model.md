@@ -162,6 +162,34 @@ subject to the base-model constraints (LP relaxation; with $c^{deg} = 4$ the LP 
 
 ---
 
+## Extension E — Day-ahead arbitrage plus aFRR capacity
+
+**Question.** How much does the battery earn if, each day, it can also sell aFRR (secondary reserve) capacity to RTE, and how does that change its day-ahead schedule?
+
+**Market.** RTE buys aFRR capacity in a daily auction for the next day, upward and downward separately; a seller is paid a price per MW and hour for the capacity it holds available. The auction closes before day-ahead gate closure, so both decisions are taken on D-1 with the same information. Prices are ENTSO-E's "price of reserved balancing reserves" for France (aFRR, daily contracts), converted from EUR per MW and market time unit to EUR/MW/h (see `docs/assumptions.md`), averaged by hour and mapped to every market time unit of that hour.
+
+**Additional variables** for each period $t$: $r^+_t, r^-_t \ge 0$, upward and downward aFRR capacity held (MW).
+
+**Objective.** The day-ahead objective plus capacity revenue:
+$$\max \sum_t \Big[ \lambda_t (p_t - c_t) + \pi^+_t r^+_t + \pi^-_t r^-_t - k^{deg}(p_t + c_t) \Big] \Delta t$$
+with $\pi^\pm_t$ the aFRR capacity prices (€/MW/h).
+
+**Additional constraints.**
+
+- Power headroom around the day-ahead position: $p_t - c_t + r^+_t \le \bar P$ and $c_t - p_t + r^-_t \le \bar P$.
+- Energy headroom: the battery must be able to deliver its reserve at full activation for $H$ hours, from the state of charge at the start and at the end of each period:
+$$e - r^+_t H / \eta_d \ge \underline E, \qquad e + r^-_t H \eta_c \le \bar E, \qquad e \in \{e_{t-1}, e_t\}.$$
+
+All other constraints are those of the base model (SOC balance, 50% at midnight, binary that forbids charging and discharging at once).
+
+**Simplifications.**
+
+- Activation energy is neither paid nor modelled: the reserve is assumed to be activated upwards and downwards equally over the day, so its net effect on the state of charge is zero. This understates revenue (activated aFRR energy is paid) and ignores the state-of-charge drift that a real operator has to manage.
+- $H$, the time the battery must sustain full activation before it can rebalance, is set by RTE's qualification rules and was shortened when nomination gates moved from hourly to 15-minute in January 2026. Its value is not verified here: the base case uses $H = 1$ h and results are shown for 0.5 h and 2 h.
+- The battery is a price-taker in the aFRR auction. RTE needs well under 1 GW of aFRR in each direction, so a fleet of batteries saturates this market quickly; the results are the value for the first MW, not for the fleet.
+
+**Strategies.** *Perfect foresight* optimises on the actual day-ahead and aFRR prices of day D. *Persistence* optimises on the prices of D-1 for both and is settled at the actual prices of D, keeping the reserve it committed. Both are compared with the same strategy without aFRR, over the days with aFRR prices.
+
 # Phase 2 — Price forecasting and the value of accuracy
 
 **Status: in progress (first results in README; extensions below).**
