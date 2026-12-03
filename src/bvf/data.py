@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from typing import Callable
 
 import pandas as pd
 import requests
@@ -167,3 +168,22 @@ def load_eco2mix_hourly(start_year: int, end_year: int,
     df = df.drop_duplicates(subset="date_heure", keep="first")  # consolidated rows come first
     hourly = df.set_index("date_heure")[list(fields)].sort_index().resample("h").mean()
     return hourly.dropna()
+
+
+def entsoe_monthly(name: str, fetch: Callable[[pd.Timestamp, pd.Timestamp], pd.Series], year: int) -> pd.Series:
+    """Fetch a series month by month with a CSV cache in data/raw/entsoe/extra/<name>/."""
+    parts = []
+    for m in pd.date_range(f"{year}-01-01", f"{year}-12-01", freq="MS"):
+        path = RAW_DIR / "entsoe" / "extra" / name / f"{m:%Y-%m}.csv"
+        if not path.exists():
+            start = pd.Timestamp(m, tz="Europe/Paris")
+            end = start + pd.offsets.MonthBegin(1)
+            s = fetch(start, end)
+            s = s[(s.index >= start) & (s.index < end)]
+            s.index = s.index.tz_convert("UTC")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            s.rename(name).to_csv(path, index_label="utc")
+        df = pd.read_csv(path)
+        parts.append(pd.Series(df.iloc[:, 1].to_numpy(float), index=pd.to_datetime(df["utc"], utc=True)))
+    s = pd.concat(parts).sort_index()
+    return s[~s.index.duplicated()].resample("h").mean()

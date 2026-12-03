@@ -1,0 +1,12 @@
+item,value
+hours,8760.0
+hours_filled,1.0
+demand_twh,443.8745
+peak_demand_gw,87.698
+cf_wind_mean,0.2251
+cf_solar_mean,0.1356
+nuclear_avail_mean,0.7724
+ror_twh,38.7602
+lake_twh,16.4586
+lake_max_gw,6.8225
+nuclear_capacity_end_year_gw,62.99

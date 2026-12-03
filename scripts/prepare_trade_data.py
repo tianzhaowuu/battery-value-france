@@ -10,13 +10,16 @@ results/trade_inputs_<year>.csv (per-border summary).
 from __future__ import annotations
 
 import argparse
+import io
 import warnings
 from pathlib import Path
-from typing import Callable
 
 import pandas as pd
+import requests
 
-from bvf.data import RAW_DIR, _entsoe_client, load_eco2mix_hourly
+from entsoe.exceptions import NoMatchingDataError
+
+from bvf.data import RAW_DIR, _entsoe_client, entsoe_monthly as monthly, load_eco2mix_hourly
 
 ROOT = Path(__file__).resolve().parents[1]
 PRICE_ZONES = ("BE", "DE_LU", "CH", "IT_NORD", "ES")  # neighbours with SDAC prices on ENTSO-E
@@ -24,23 +27,19 @@ BORDERS = PRICE_ZONES + ("GB",)                       # GB: no price on ENTSO-E,
 TZ = "Europe/Paris"
 
 
-def monthly(name: str, fetch: Callable[[pd.Timestamp, pd.Timestamp], pd.Series], year: int) -> pd.Series:
-    """Fetch a series month by month with a CSV cache in data/raw/entsoe/extra/<name>/."""
-    parts = []
-    for m in pd.date_range(f"{year}-01-01", f"{year}-12-01", freq="MS"):
-        path = RAW_DIR / "entsoe" / "extra" / name / f"{m:%Y-%m}.csv"
-        if not path.exists():
-            start = pd.Timestamp(m, tz=TZ)
-            end = start + pd.offsets.MonthBegin(1)
-            s = fetch(start, end)
-            s = s[(s.index >= start) & (s.index < end)]
-            s.index = s.index.tz_convert("UTC")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            s.rename(name).to_csv(path, index_label="utc")
-        df = pd.read_csv(path)
-        parts.append(pd.Series(df.iloc[:, 1].to_numpy(float), index=pd.to_datetime(df["utc"], utc=True)))
-    s = pd.concat(parts).sort_index()
-    return s[~s.index.duplicated()].resample("h").mean()
+ECB_URL = "https://data-api.ecb.europa.eu/service/data/EXR/A.USD.EUR.SP00.A"
+
+
+def usd_per_eur(year: int) -> float:
+    """Annual average of the ECB euro reference rate (USD per EUR), cached in data/raw/ecb/."""
+    path = RAW_DIR / "ecb" / f"usd_per_eur_{year}.csv"
+    if not path.exists():
+        r = requests.get(ECB_URL, params={"format": "csvdata", "startPeriod": year, "endPeriod": year}, timeout=60)
+        r.raise_for_status()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(r.text, encoding="utf-8")
+    df = pd.read_csv(path)
+    return float(df.loc[df["TIME_PERIOD"] == year, "OBS_VALUE"].iloc[0])
 
 
 def main() -> None:
@@ -65,10 +64,15 @@ def main() -> None:
         mid = start + pd.Timedelta(days=15)
         parts = []
         for a, b in ((start, mid), (mid, end)):
-            df = c.query_generation("FR", start=a, end=b, psr_type="B18")
+            try:
+                df = c.query_generation("FR", start=a, end=b, psr_type="B18")
+            except NoMatchingDataError:  # nothing published (early 2023): filled below
+                continue
             if isinstance(df.columns, pd.MultiIndex):
                 df = df.loc[:, [col for col in df.columns if "Actual Aggregated" in col]]
             parts.append(df.iloc[:, 0])
+        if not parts:
+            return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
         s = pd.concat(parts)
         return s[~s.index.duplicated()]
 
@@ -79,17 +83,32 @@ def main() -> None:
         cap[yy] = float(c.query_installed_generation_capacity("FR", start=t, end=t + pd.Timedelta(days=1), psr_type="B18").iloc[0, 0])
     frac = (hours - hours[0]) / (hours[-1] - hours[0])
     off_cap = cap[y] + (cap[y + 1] - cap[y]) * frac
-    # ENTSO-E has a 20-hour gap on 27-28 December 2024: fill it linearly (counted in the summary)
+    # Gaps in ENTSO-E offshore data (counted in the summary): up to a day is filled linearly
+    # (e.g. 27-28 December 2024); longer gaps (months before mid-2023) take the national wind
+    # capacity factor of the same hour, scaled by the offshore/national ratio of the hours with data.
     off = off.reindex(hours)
     offshore_filled = int(off.isna().sum())
-    off = off.interpolate(limit_area="inside")
-    out["offshore_mw"] = off
-    out["cf_offshore"] = (off / off_cap).clip(0, 1)
+    gap = off.isna()
+    run = gap.groupby((~gap).cumsum()).transform("sum")
+    off = off.where(~(gap & (run <= 24)), off.interpolate(limit_area="inside"))
+    cf_off = off / off_cap
+    long_gap = cf_off.isna()
+    if long_gap.any():
+        sysd = pd.read_csv(ROOT / "data" / "processed" / f"system_{y}.csv", index_col="time_utc")
+        cf_wind = pd.Series(sysd["cf_wind"].to_numpy(), index=hours)
+        ratio = cf_off[~long_gap].mean() / cf_wind[~long_gap].mean()
+        cf_off = cf_off.fillna(cf_wind * ratio)
+        print(f"Offshore: {int(long_gap.sum())} hours filled from national wind x {ratio:.2f}")
+    out["offshore_mw"] = cf_off * off_cap
+    out["cf_offshore"] = cf_off.clip(0, 1)
 
     # Pumped storage from eCO2mix: turbine output and pumping (pompage is negative)
-    ps = load_eco2mix_hourly(y - 1, y + 1, ("pompage", "hydraulique_step_turbinage"))
+    ps = load_eco2mix_hourly(y - 1, y, ("pompage", "hydraulique_step_turbinage"))
     out["ps_pump_mw"] = -ps["pompage"].reindex(hours)
     out["ps_turbine_mw"] = ps["hydraulique_step_turbinage"].reindex(hours)
+
+    # Neighbour prices are in EUR/MWh; the capacity model works in USD (NEA/EPRI costs).
+    out["usd_per_eur"] = usd_per_eur(y)
 
     missing = out.isna().sum()
     out = out.interpolate(limit=3)
@@ -110,6 +129,7 @@ def main() -> None:
         {"border": "offshore_capacity_end_mw", "max_export_mw": cap[y + 1]},
         {"border": "offshore_cf_mean", "max_export_mw": out["cf_offshore"].mean()},
         {"border": "offshore_hours_filled", "max_export_mw": offshore_filled},
+        {"border": "usd_per_eur", "max_export_mw": out["usd_per_eur"].iloc[0]},
         {"border": "pumped_storage_turbine_twh", "max_export_mw": out["ps_turbine_mw"].sum() / 1e6},
         {"border": "pumped_storage_pump_twh", "max_export_mw": out["ps_pump_mw"].sum() / 1e6},
         {"border": "pumped_storage_max_turbine_mw", "max_export_mw": out["ps_turbine_mw"].max()},
