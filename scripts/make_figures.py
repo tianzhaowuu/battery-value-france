@@ -16,7 +16,8 @@ import pandas as pd
 
 from bvf.battery import BatteryParams, optimise_day
 from bvf.data import load_energy_charts
-from bvf.plots import accuracy_vs_value, capacity_scenarios, cumulative_revenue, monthly_revenue, typical_day
+from bvf.plots import (accuracy_vs_value, capacity_robustness, capacity_scenarios, cumulative_revenue,
+                       monthly_revenue, typical_day)
 from bvf.timeutils import clean_prices, split_days
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
@@ -44,9 +45,13 @@ def main() -> None:
         accuracy_vs_value(pd.read_csv(noise_path), pd.read_csv(value_path, index_col="strategy"),
                           RESULTS / "fig_accuracy_vs_value.png")
 
-    scen_path = RESULTS / "capacity_scenarios.csv"
-    if scen_path.exists():  # phase 3 results
-        capacity_scenarios(pd.read_csv(scen_path), RESULTS / "fig_capacity_scenarios.png")
+    runs = sorted((RESULTS / "capacity").glob("*.csv"))
+    if runs:
+        # One file per (case, weather year, slope multiplier) from julia/scripts/run_scenarios.jl
+        scen = pd.concat([pd.read_csv(f) for f in runs], ignore_index=True)
+        scen.to_csv(RESULTS / "capacity_scenarios.csv", index=False)
+        capacity_scenarios(scen, RESULTS / "fig_capacity_scenarios.png")
+        capacity_robustness(scen, RESULTS / "fig_capacity_robustness.png")
 
     day = pick_example_day(daily)
     prices = clean_prices(load_energy_charts(args.start, args.end))

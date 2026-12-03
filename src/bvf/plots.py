@@ -147,7 +147,8 @@ def capacity_scenarios(df: pd.DataFrame, out: Path, main_case: str = "2035_trade
 
     `df`: results/capacity_scenarios.csv (fixed-nuclear scenarios are used).
     """
-    d = df[df["scenario"] != "nuclear_free"].sort_values("nuclear_gw")
+    d = df[(df["scenario"] != "nuclear_free") & (df["weather_year"] == 2024) & (df["slope_multiplier"] == 1)]
+    d = d.sort_values("nuclear_gw")
     fig, (ax_c, ax_b) = _figure(height=6.5, nrows=2, sharex=True)
     colors = [COLORS["perfect_foresight"], COLORS["persistence"], COLORS["greedy"]]
     for color, (case, label) in zip(colors, CASE_LABELS.items()):
@@ -164,12 +165,39 @@ def capacity_scenarios(df: pd.DataFrame, out: Path, main_case: str = "2035_trade
     scar = k * g["battery_value_scarcity_share"]
     ax_b.bar(g["nuclear_gw"], k - scar, width=1.2, color=COLORS["perfect_foresight"], label="Other hours")
     ax_b.bar(g["nuclear_gw"], scar, width=1.2, bottom=k - scar, color=COLORS["persistence"],
-             label="Scarcity hours (price at the 4,000 cap)")
+             label="Scarcity hours (price at the cap)")
     ax_b.set_ylabel("Battery value, 1 MW / 2 MWh\n(k USD per MW-year, perfect foresight)", color=INK_2, fontsize=9)
     ax_b.set_xlabel("Nuclear capacity (GW)", color=INK_2, fontsize=9)
     ax_b.set_title(CASE_LABELS[main_case], loc="left", fontsize=9, color=INK_2)
     ax_b.set_ylim(0, 1.3 * k.max())
     ax_b.legend(frameon=False, fontsize=9, loc="upper center", ncol=2, labelcolor=INK)
+    fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
+
+
+def capacity_robustness(df: pd.DataFrame, out: Path, case: str = "2035_trade") -> None:
+    """Phase 3 v3: system cost and battery value by weather year and neighbour price slope."""
+    d = df[(df["case"] == case) & (df["scenario"] != "nuclear_free")].sort_values("nuclear_gw")
+    fig, (ax_c, ax_b) = _figure(height=6.5, nrows=2, sharex=True)
+    series = [(y, 1.0, c, "-", f"Weather {y}") for y, c in
+              zip((2023, 2024, 2025), (COLORS["rule_based"], COLORS["perfect_foresight"], COLORS["greedy"]))]
+    series += [(2024, 0.0, INK_2, ":", "Weather 2024, price-taker neighbours"),
+               (2024, 0.5, INK_2, "--", "Weather 2024, half the estimated slope")]
+    for y, m, color, ls, label in series:
+        g = d[(d["weather_year"] == y) & (d["slope_multiplier"] == m)]
+        if g.empty:
+            continue
+        kw = dict(color=color, linestyle=ls, linewidth=2 if ls == "-" else 1.5, marker="o", markersize=3.5, label=label)
+        ax_c.plot(g["nuclear_gw"], g["cost_usd_per_mwh_demand"], **kw)
+        ax_b.plot(g["nuclear_gw"], g["battery_value_usd_per_mw_yr"] / 1000, **kw)
+    ax_c.set_ylabel("System cost net of trade\n(USD per MWh of demand)", color=INK_2, fontsize=9)
+    ax_c.set_title("2035 demand with trade: weather years and neighbour price response", loc="left", fontsize=11,
+                   color=INK)
+    ax_c.legend(frameon=False, fontsize=8.5, loc="upper center", labelcolor=INK, ncol=2)
+    ax_b.set_ylabel("Battery value, 1 MW / 2 MWh\n(k USD per MW-year, perfect foresight)", color=INK_2, fontsize=9)
+    ax_b.set_xlabel("Nuclear capacity (GW)", color=INK_2, fontsize=9)
+    ax_b.set_ylim(bottom=0)
     fig.tight_layout()
     fig.savefig(out, dpi=200)
     plt.close(fig)
