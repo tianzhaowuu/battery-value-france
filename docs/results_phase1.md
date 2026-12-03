@@ -85,6 +85,23 @@ In practice, French batteries earn most of their revenue from balancing reserves
 
 (Gross, before aggregator fees and operating costs; capacity mechanism ≈ 9 k€/MW not included; the source does not say whether the figures are modelled or observed.) So day-ahead arbitrage, the subject of this backtest, is roughly a sixth of a real battery's revenue. A real asset also splits its capacity between services, which is one reason its day-ahead revenue (54 k€/MW) is below this project's persistence result for 2026 (73 k€/MW/yr with the full battery on day-ahead). Reserve markets are small (Solmeria reports a national aFRR need of about 750 MW) and are the first to saturate as the fleet grows, which would push more batteries towards wholesale arbitrage, where the price-impact estimate above applies.
 
+### Adding aFRR capacity (extension E)
+
+The same battery can also sell aFRR capacity to RTE in the daily auction, upward and downward, at the prices published on ENTSO-E (June 2024 onwards). Each day the model chooses how much power to keep for aFRR and how much to use for day-ahead arbitrage, with enough stored energy to sustain full activation for $H$ hours ([`docs/model.md`](model.md), extension E). Activation energy is not paid or modelled, and the battery is a price-taker in the auction.
+
+| Year | Day-ahead only | Day-ahead + aFRR, $H$ = 0.5 h | $H$ = 1 h: total (day-ahead / aFRR) | $H$ = 2 h: total (day-ahead / aFRR) |
+|---|---|---|---|---|
+| 2024 (from 18 June) | 37,214 | 560,285 | 560,328 (225 / 560,102) | 284,318 (21,880 / 262,438) |
+| 2025 | 40,236 | 476,025 | 470,665 (3,024 / 467,641) | 272,875 (30,150 / 242,724) |
+| 2026 (Jan–Nov) | 73,252 | 389,449 | 372,296 (34,711 / 337,586) | 268,748 (56,840 / 211,908) |
+
+€/MW/yr, persistence (D-1 day-ahead and aFRR prices as forecasts, settled at actual prices), annualised by days covered (195, 365 and 332 days). Perfect foresight is only 0–13% higher, because aFRR prices change slowly from one day to the next. Source: [`results/afrr_by_year.csv`](../results/afrr_by_year.csv), [`results/afrr_daily.csv`](../results/afrr_daily.csv); prices in [`results/afrr_inputs.csv`](../results/afrr_inputs.csv).
+
+- **For the first MW, a battery that also sells aFRR capacity earns 3.7 to 15 times its day-ahead-only revenue.** Upward and downward capacity averaged 30 and 24 EUR/MW/h in 2025, so holding ±1 MW all year pays far more than the spreads a 2-hour battery can trade.
+- **The battery gives up day-ahead arbitrage to do it.** With $H$ = 1 h, a 2 MWh battery can hold ±1 MW around 50% state of charge, and day-ahead revenue falls to almost nothing in 2024–2025. With $H$ = 2 h it can only hold about ±0.5 MW, and keeps trading with the rest.
+- **$H$ matters as much as the prices.** It is set by RTE's rules, which this project has not verified. For comparison, Modo Energy's benchmark for the twelve months to autumn 2026 (via Solmeria, above) is 192 k€/MW of aFRR capacity revenue. That is closer to the $H$ = 2 h result for 2026 (212k) than to $H$ = 1 h (338k). Real batteries also lose revenue to availability, aggregator fees and rejected bids, which this model ignores.
+- **These are the values for one MW, not for the fleet.** RTE buys 660–870 MW in each direction, and the French fleet (about 1.6 GW) already exceeds that. The aFRR price has fallen as batteries arrived: from 42 EUR/MW/h upward in September 2024 to 10 in November 2026.
+
 ### Sensitivity (one parameter at a time, 2023-01 to 2026-11, €/MW/yr)
 
 | Parameter | Values | Perfect foresight | Persistence |

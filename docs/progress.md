@@ -161,3 +161,20 @@
 
 **Next**
 - `docs/cv_lines.md`, `docs/interview_notes.md`; aFRR value (phase 1 extension); README cleanup.
+
+## 2026-12-03 — Session 4 (cont.): presentation and aFRR
+
+**Done**
+- GitHub Actions workflow (pytest via micromamba, Julia tests) and README badge (badge turns green after the first push).
+- README cut from 300 to about 125 lines: summary, key tables and figures first; full results moved to `docs/results_phase1.md`, `results_phase2.md`, `results_phase3.md`.
+- `docs/cv_lines.md` and `docs/interview_notes.md`.
+- aFRR extension (model.md extension E): `scripts/prepare_afrr_data.py` (ENTSO-E 17.1.B/C, aFRR, daily contracts, June 2024 to November 2026), `src/bvf/afrr.py` (+4 tests), `scripts/run_afrr.py` (~10 min). ENTSO-E prices are per MW and per market time unit (30 min until 2024, 15 min from 2025): converted to EUR/MW/h, evidence in assumptions.md.
+
+**Findings**
+- Persistence, day-ahead + aFRR: 270–560k EUR/MW/yr vs 37–73k day-ahead only; the battery mostly stops arbitraging at H <= 1 h.
+- H (holding time) is unverified: H = 2 h gives 212k of aFRR revenue in 2026, close to Modo's 192k benchmark; H = 1 h gives 338k.
+- Upward aFRR capacity price fell from 42 (Sep 2024) to 10 EUR/MW/h (Nov 2026).
+
+**Next**
+- Push (after the user's OK) and check that CI passes.
+- Verify H in RTE's rules; activation energy; fleet effect on aFRR prices.
