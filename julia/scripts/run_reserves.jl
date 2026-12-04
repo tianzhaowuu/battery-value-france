@@ -12,16 +12,12 @@ include(joinpath(@__DIR__, "..", "src", "capacity.jl"))
 
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const YEAR = 2024
-const PS_POWER_MW = 5060.73
-const DEMAND_2035_TWH = 580.0
 
 function main(reserve_gw::Float64, providers::String, nuclear::String)
     sys_csv = joinpath(ROOT, "data", "processed", "system_$(YEAR).csv")
     d = load_system(sys_csv, joinpath(ROOT, "data", "processed", "trade_$(YEAR).csv"),
                     joinpath(ROOT, "config", "costs_nea_cge2025.csv"); ps_power_mw=PS_POWER_MW)
-    s = CSV.read(joinpath(ROOT, "results", "neighbour_price_slopes.csv"), DataFrame)
-    slopes = [max(s[findfirst(==(z), s.zone), :slope_eur_per_mwh_per_gw], 0.0) for z in PRICE_ZONES] .*
-             d.usd_per_eur ./ 1000
+    slopes = neighbour_slopes(d, joinpath(ROOT, "results", "neighbour_price_slopes.csv"))
     share_n, share_g = providers == "thermal" ? (0.05, 0.10) : providers == "storage_only" ? (0.0, 0.0) :
                        error("providers must be thermal or storage_only")
     nuc = nuclear == "free" ? nothing : 1000 * parse(Float64, nuclear)

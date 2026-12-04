@@ -10,6 +10,8 @@ const HOURS_PER_YEAR = 8760.0
 const REPORT_CARBON_PRICE = 50.0  # USD/tCO2 used in the NEA/EPRI tables
 const VOLL_EUR = 4000.0           # cost of unserved energy, EUR/MWh (SDAC reference max price)
 const PRICE_ZONES = ["BE", "DE_LU", "CH", "IT_NORD", "ES"]
+const PS_POWER_MW = 5060.73       # pumped storage installed capacity reported to ENTSO-E for FR (2024)
+const DEMAND_2035_TWH = 580.0     # RTE Bilan previsionnel 2025, "decarbonation rapide"
 # NREL (Cole et al. 2025, p. 14): 4 h system = 241 $/kWh energy + 372 $/kW power
 const BATTERY_POWER_SHARE = 372.0 / (4 * 241.0 + 372.0)
 
@@ -98,6 +100,15 @@ subset(d::SystemData, idx) = SystemData(d.time_utc[idx], d.demand[idx], d.cf_win
     d.cf_offshore[idx], d.nuclear_avail[idx], d.ror[idx], d.lake[idx], d.month[idx], d.neighbour_price[idx, :],
     d.observed_net_export[idx, :], d.export_cap, d.import_cap, d.gb_net_export[idx], d.ps_power, d.ps_energy,
     d.ps_eta, d.usd_per_eur, d.costs)
+
+"""Neighbour price slopes (USD/MWh per MW, in PRICE_ZONES order) from `slopes_csv`
+(results/neighbour_price_slopes.csv, EUR/MWh per GW), times `multiplier`; negative estimates count as zero."""
+function neighbour_slopes(d::SystemData, slopes_csv::AbstractString, multiplier::Float64=1.0)
+    multiplier == 0 && return zeros(length(PRICE_ZONES))
+    s = CSV.read(slopes_csv, DataFrame)
+    eur_per_gw = [s[findfirst(==(z), s.zone), :slope_eur_per_mwh_per_gw] for z in PRICE_ZONES]
+    return multiplier .* max.(eur_per_gw, 0.0) .* d.usd_per_eur ./ 1000
+end
 
 "Cost of unserved energy in USD/MWh."
 voll(d::SystemData, o::Options) = o.voll_eur * d.usd_per_eur

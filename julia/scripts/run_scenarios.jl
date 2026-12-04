@@ -16,8 +16,6 @@ include(joinpath(@__DIR__, "..", "src", "battery.jl"))
 
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const NUCLEAR_GW = [nothing, 0, 20, 40, 50, 55, 60, 61.37, 70, 80]
-const PS_POWER_MW = 5060.73  # pumped storage installed capacity reported to ENTSO-E for FR (2024)
-const DEMAND_2035_TWH = 580.0  # RTE Bilan previsionnel 2025, "decarbonation rapide"
 # case => (demand in TWh or nothing for the weather year's own level, trade on/off)
 const CASES = Dict("2035_trade" => (DEMAND_2035_TWH, true),
                    "2035_no_trade" => (DEMAND_2035_TWH, false),
@@ -38,20 +36,12 @@ function battery_value(prices::Vector{Float64}, days::Vector{String}, voll::Floa
     return total, scarcity
 end
 
-"Neighbour price slopes (USD/MWh per MW, in PRICE_ZONES order) from results/neighbour_price_slopes.csv."
-function trade_slopes(d::SystemData, multiplier::Float64)
-    multiplier == 0 && return zeros(length(PRICE_ZONES))
-    s = CSV.read(joinpath(ROOT, "results", "neighbour_price_slopes.csv"), DataFrame)
-    eur_per_gw = [s[findfirst(==(z), s.zone), :slope_eur_per_mwh_per_gw] for z in PRICE_ZONES]
-    return multiplier .* max.(eur_per_gw, 0.0) .* d.usd_per_eur ./ 1000
-end
-
 function main(year::Int, case::String, mult::Float64)
     twh, trade = CASES[case]
     sys_csv = joinpath(ROOT, "data", "processed", "system_$(year).csv")
     d = load_system(sys_csv, joinpath(ROOT, "data", "processed", "trade_$(year).csv"),
                     joinpath(ROOT, "config", "costs_nea_cge2025.csv"); ps_power_mw=PS_POWER_MW)
-    slopes = trade_slopes(d, trade ? mult : 0.0)
+    slopes = neighbour_slopes(d, joinpath(ROOT, "results", "neighbour_price_slopes.csv"), trade ? mult : 0.0)
     @printf("%s %d slope x%g: %s USD/MWh per GW; pumped storage %.0f MW / %.0f MWh, round trip %.3f; USD/EUR %.4f\n",
             case, year, mult, join([@sprintf("%s %.2f", z, 1000s) for (z, s) in zip(PRICE_ZONES, slopes)], ", "),
             d.ps_power, d.ps_energy, d.ps_eta, d.usd_per_eur)
