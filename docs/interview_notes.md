@@ -56,6 +56,9 @@ They are the duals of the hourly energy balance: the cost of serving one more MW
 **Why is no battery built?**
 With the NREL power/energy split, a 2-hour battery costs about 134k USD/MW/yr in these inputs. It earns 24–41k from energy arbitrage when France can trade, because neighbours smooth the peaks. Without trade there are scarcity hours at the price cap, and the value rises to 48–73k, still well short of its cost. Reserves are not in the model, and that is where real batteries earn most.
 
+**What happens if the system needs reserve?**
+I added an hourly upward and downward reserve requirement. Batteries, pumped storage, lakes, and nuclear or gas plants that are already running can provide it. At today's size (about 1 GW each way), lakes and pumped storage cover it, and still no battery is built. At 3 GW, 0.3 to 1.6 GW of one-hour batteries are built; at 6 GW, 3.3 to 4.7 GW. They are sized for reserve, not arbitrage. The reserve price in the model is only 4 to 7 USD/MW/h on average, far below the real French auction, because the model has perfect foresight and no unit commitment or ramping limits, and treats all hydro headroom as usable.
+
 **Why is the existing nuclear fleet least cost, and how robust is that?**
 Life extension is much cheaper than new build: new EPR2 comes in at about 141 USD/MWh. Below 61.4 GW the system replaces nuclear with wind plus gas backup, which costs more. The same result holds in all seven settings: three weather years and three neighbour responses. 60 GW costs 0.9–1.5% more.
 
@@ -79,6 +82,6 @@ One zone with no internal grid. No unit commitment or ramping. No reserves. Dema
 ## What would you do next?
 
 1. Pin down the aFRR holding time from RTE's rules, add activation energy, and model the fleet's effect on aFRR prices.
-2. Add a reserve requirement to the capacity model and see whether batteries get built.
+2. Add unit commitment and ramping limits, so that the model prices reserve closer to the real auction.
 3. Model the neighbours as their own zones instead of a price curve.
 4. Speed up the capacity runs (representative days or warm starts) to allow more weather years.

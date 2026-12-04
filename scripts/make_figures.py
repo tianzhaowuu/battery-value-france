@@ -52,6 +52,11 @@ def main() -> None:
         scen.to_csv(RESULTS / "capacity_scenarios.csv", index=False)
         capacity_scenarios(scen, RESULTS / "fig_capacity_scenarios.png")
         capacity_robustness(scen, RESULTS / "fig_capacity_robustness.png")
+    reserve_runs = sorted((RESULTS / "reserves").glob("*.csv"))
+    if reserve_runs:
+        # One file per (requirement, providers) from julia/scripts/run_reserves.jl
+        res = pd.concat([pd.read_csv(f) for f in reserve_runs], ignore_index=True)
+        res.sort_values(["providers", "reserve_gw"]).to_csv(RESULTS / "reserve_scenarios.csv", index=False)
 
     day = pick_example_day(daily)
     prices = clean_prices(load_energy_charts(args.start, args.end))

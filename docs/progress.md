@@ -178,3 +178,18 @@
 **Next**
 - Push (after the user's OK) and check that CI passes.
 - Verify H in RTE's rules; activation energy; fleet effect on aFRR prices.
+
+## 2026-12-04 — Session 5: reserve requirement in the capacity model (v4)
+
+**Done**
+- Maths in model.md (v4): hourly up/down requirement R; providers: battery and pumped storage (power headroom, energy for 1 h of activation), lakes (headroom), nuclear and gas as spinning reserve (share of output, 5% / 10%), or a storage-and-lakes-only case.
+- `add_reserves!` in `capacity.jl` (off when R = 0, so earlier results are unchanged); Julia test on a 48-hour toy system; `julia/scripts/run_reserves.jl`; 7 runs (R = 0, 1, 3, 6 GW x two provider sets), 7-25 min each, four in parallel.
+
+**Findings**
+- R = 1 GW (about today's aFRR): no batteries. R = 3: 0.3-1.6 GW; R = 6: 3.3-4.7 GW, all about one-hour.
+- Model reserve prices 4-7 USD/MW/h on average, zero in most hours: much lower than the real aFRR auction (no unit commitment, perfect foresight).
+- Cost +2.2% at most.
+
+**Next**
+- Push after the user's OK. Possible: nuclear free with reserves, unit commitment, other weather years.
+
