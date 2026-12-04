@@ -382,3 +382,21 @@ The marginal revenue of exporting falls and the marginal cost of importing rises
 The slope $s_b$ is estimated as in phase 1 for France: the within-day OLS slope of the neighbour's day-ahead price on its residual load (ENTSO-E day-ahead load forecast minus day-ahead wind and solar forecasts), with day fixed effects, 2024 (`scripts/estimate_neighbour_slopes.py`). A French export of 1 MW is treated like 1 MW less residual load in the neighbour. This ignores that neighbours are coupled with other countries, which spreads a French export over a larger market and makes the true slope smaller. The estimates are an upper bound, especially for small, well-connected zones (Belgium 18 and Switzerland 15 EUR/MWh per GW, against 3.4 for Germany-Luxembourg; `results/neighbour_price_slopes.csv`). The results are therefore shown for $s = 0$ (price-taker), half the estimate and the estimate.
 
 **Weather years.** The model is run with the hourly inputs of 2023, 2024 and 2025 (demand shape, wind, solar and offshore capacity factors, nuclear availability, run-of-river and lake output, pumped-storage schedule, neighbour prices and observed flows), each scaled to the same 2035 demand of 580 TWh. Earlier years are left out: ENTSO-E has no French offshore wind before 2023, and 2022 combines the nuclear corrosion outages with the gas price crisis. Nuclear availability is taken from the same year, so 2023 (mean availability 0.66, still recovering from the corrosion outages) is a low-availability stress case rather than a pure weather effect.
+
+## Phase 3 v4: a reserve requirement
+
+**Question.** Phase 1 found that aFRR capacity pays a battery far more than arbitrage, and the capacity model so far builds no battery because it only values energy. Does a requirement to hold balancing reserve change that?
+
+**Requirement.** In every hour the system holds at least $R$ MW of upward and $R$ MW of downward reserve. RTE buys 660–870 MW of aFRR in each direction today (monthly means, ENTSO-E); a 2035 system with far more wind and solar will need more. $R$ is a scenario input: 1, 3 and 6 GW.
+
+**Who can provide it.** New variables $r^\pm_{i,h} \ge 0$ for each provider $i$, with $\sum_i r^+_{i,h} \ge R$ and $\sum_i r^-_{i,h} \ge R$.
+
+- *Batteries and pumped storage* (power $P$, energy $E$, net output $q^d_h - q^c_h$, level $e_h$): power headroom $q^d_h - q^c_h + r^+_h \le P$ and $q^c_h - q^d_h + r^-_h \le P$, and enough energy to sustain full activation for $H_{res}$ hours from the level at the start and end of the hour: $e - r^+_h H_{res}/\eta_d \ge 0$ and $e + r^-_h H_{res}\,\eta_c \le E$ for $e \in \{e_{h-1}, e_h\}$. Same as phase 1, extension E. $H_{res} = 1$ h.
+- *Lakes*: $\ell_h + r^+_h \le \bar\ell$ and $r^-_h \le \ell_h$.
+- *Thermal plants* (nuclear, CCGT, OCGT): without unit commitment, a plant at zero output could otherwise offer its whole capacity as reserve. Reserve is therefore limited to a share $\rho_g$ of current output, as spinning reserve: $r^\pm_{g,h} \le \rho_g x_{g,h}$, with $x_{g,h} + r^+_{g,h} \le a_{g,h} K_g$. Base case $\rho = 0.05$ for nuclear and 0.10 for gas, a rough stand-in for how fast these plants can move within the five minutes of an aFRR activation. A second case sets $\rho = 0$: only storage and lakes can provide reserve.
+- Wind, solar, run-of-river and neighbours provide none.
+
+Activation energy is assumed to net to zero over time and is not modelled. Holding reserve has no cost of its own: its cost is the output or storage room it takes away from energy. The dual of each requirement is the hourly reserve price.
+
+**What to look for.** Whether batteries are built, how large they are, and the reserve prices. Runs use 2035 demand with trade, 2024 weather and the estimated neighbour slope, at 61.37 GW of nuclear (the least-cost level so far).
+

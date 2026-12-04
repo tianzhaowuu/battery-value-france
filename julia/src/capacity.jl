@@ -86,6 +86,11 @@ Base.@kwdef struct Options
     battery_duration_h::Union{Nothing,Float64} = nothing  # fix energy = duration x power, or free
     charge_side_losses::Bool = false   # all storage losses on charging (Posy2) instead of sqrt split
     lake_fixed::Bool = false           # dispatch lakes as observed instead of within monthly budgets
+    # Reserve requirement (docs/model.md, v4): MW up and down in every hour; 0 = none
+    reserve_mw::Float64 = 0.0
+    reserve_hold_h::Float64 = 1.0      # hours of full activation storage must be able to sustain
+    reserve_share_nuclear::Float64 = 0.05  # spinning reserve as a share of current output
+    reserve_share_gas::Float64 = 0.10
 end
 
 "Keep only hours `idx` (e.g. drop 29 February so that a tool with a 8,760-hour year can read the data)."
@@ -165,6 +170,8 @@ function build_model(d::SystemData, o::Options)
     ps_c, ps_d = efficiencies(d.ps_eta, o)
     @constraint(m, [h in 1:H], ps_level[h] == (h == 1 ? ps_level[H] : ps_level[h-1]) + ps_c * ps_pump[h] - ps_turb[h] / ps_d)
 
+    o.reserve_mw > 0 && add_reserves!(m, d, o, eta_c, eta_d, ps_c, ps_d)
+
     gb = o.trade ? d.gb_net_export : zeros(H)
     @constraint(m, balance[h in 1:H],
         sum(x[g, h] for g in GENERATORS) + d.ror[h] + lake[h] + qd[h] - qc[h] + ps_turb[h] - ps_pump[h] +
@@ -180,6 +187,43 @@ function build_model(d::SystemData, o::Options)
         sum(fixed_cost(rows[g]) * K[g] for g in GENERATORS) + cP * KP + cE * KE +
         sum(variable_cost(rows[g], o.co2_price) * x[g, h] for g in GENERATORS, h in 1:H) +
         trade_cost + voll(d, o) * sum(unserved))
+    return m
+end
+
+const THERMAL = ["nuclear_lto", "nuclear_new", "ccgt", "ocgt"]
+
+"Upward and downward reserve requirement and who can provide it (docs/model.md, v4)."
+function add_reserves!(m::Model, d::SystemData, o::Options, eta_c, eta_d, ps_c, ps_d)
+    H = length(d.demand)
+    Hr = o.reserve_hold_h
+    x, K, KP, KE = m[:x], m[:K], m[:KP], m[:KE]
+    qc, qd, soc = m[:qc], m[:qd], m[:soc]
+    pp, pt, pl = m[:ps_pump], m[:ps_turb], m[:ps_level]
+    lake = m[:lake]
+    share = Dict("nuclear_lto" => o.reserve_share_nuclear, "nuclear_new" => o.reserve_share_nuclear,
+                 "ccgt" => o.reserve_share_gas, "ocgt" => o.reserve_share_gas)
+    avail = Dict("nuclear_lto" => d.nuclear_avail, "nuclear_new" => d.nuclear_avail, "ccgt" => ones(H), "ocgt" => ones(H))
+    prev(v, h) = h == 1 ? v[H] : v[h-1]
+    @variable(m, ru[i in [THERMAL; "battery"; "pumped"; "lake"], 1:H] >= 0)
+    @variable(m, rd[i in [THERMAL; "battery"; "pumped"; "lake"], 1:H] >= 0)
+    for g in THERMAL
+        @constraint(m, [h in 1:H], ru[g, h] <= share[g] * x[g, h])
+        @constraint(m, [h in 1:H], rd[g, h] <= share[g] * x[g, h])
+        @constraint(m, [h in 1:H], x[g, h] + ru[g, h] <= avail[g][h] * K[g])
+    end
+    for (i, c, dch, lev, P, E, ec, ed) in (("battery", qc, qd, soc, KP, KE, eta_c, eta_d),
+                                           ("pumped", pp, pt, pl, d.ps_power, d.ps_energy, ps_c, ps_d))
+        @constraint(m, [h in 1:H], dch[h] - c[h] + ru[i, h] <= P)
+        @constraint(m, [h in 1:H], c[h] - dch[h] + rd[i, h] <= P)
+        for e in (h -> lev[h], h -> prev(lev, h))
+            @constraint(m, [h in 1:H], e(h) - ru[i, h] * Hr / ed >= 0)
+            @constraint(m, [h in 1:H], e(h) + rd[i, h] * Hr * ec <= E)
+        end
+    end
+    @constraint(m, [h in 1:H], lake[h] + ru["lake", h] <= maximum(d.lake))
+    @constraint(m, [h in 1:H], rd["lake", h] <= lake[h])
+    @constraint(m, reserve_up[h in 1:H], sum(ru[:, h]) >= o.reserve_mw)
+    @constraint(m, reserve_down[h in 1:H], sum(rd[:, h]) >= o.reserve_mw)
     return m
 end
 
@@ -200,5 +244,9 @@ function solve_and_report(m::Model, d::SystemData, o::Options)
      exports_mwh=exports, imports_mwh=imports, trade_cost=value(m[:trade_cost]),
      total_cost=objective_value(m), demand_mwh=sum(demand(d, o)),
      emissions_t=sum(emission_factor(row(d, g)) * gen[g] for g in GENERATORS),
-     prices=prices)
+     prices=prices,
+     reserve_up_prices=haskey(m, :reserve_up) ? [dual(m[:reserve_up][h]) for h in 1:H] : zeros(H),
+     reserve_down_prices=haskey(m, :reserve_down) ? [dual(m[:reserve_down][h]) for h in 1:H] : zeros(H),
+     reserve_up_by=haskey(m, :ru) ? Dict(i => sum(value.(m[:ru][i, :])) / H for i in axes(m[:ru], 1)) : Dict{String,Float64}(),
+     reserve_down_by=haskey(m, :rd) ? Dict(i => sum(value.(m[:rd][i, :])) / H for i in axes(m[:rd], 1)) : Dict{String,Float64}())
 end
