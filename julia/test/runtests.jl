@@ -57,3 +57,27 @@ end
         end
     end
 end
+
+@testset "capacity model trade" begin
+    d0 = toy_system()
+    Z = length(PRICE_ZONES)
+    H = length(d0.demand)
+    price = fill(60.0, H, Z)
+    nobs = fill(200.0, H, Z)
+    # Same toy system with five open borders (1 GW each way) at a flat 60 USD/MWh
+    d = SystemData(d0.time_utc, d0.demand, d0.cf_wind, d0.cf_solar, d0.cf_offshore, d0.nuclear_avail, d0.ror, d0.lake,
+                   d0.month, price, nobs, fill(1000.0, Z), fill(1000.0, Z), zeros(H), 0.0, 0.0, 0.8, 1.08, d0.costs)
+    o = Options(nuclear_mw=40_000.0, trade_slope=zeros(Z))
+    m = build_model(d, o)
+    r = solve_and_report(m, d, o)
+    # Price-taker: the trade term is minus price times net export
+    @test value(m[:trade_cost]) ≈ -sum(price .* value.(m[:net_export])') rtol = 1e-9
+    # A price response can only make trade less attractive
+    os = Options(nuclear_mw=40_000.0, trade_slope=fill(0.01, Z))
+    @test solve_and_report(build_model(d, os), d, os).total_cost >= r.total_cost - 1e-6
+    # Slopes from a CSV in EUR/MWh per GW become USD/MWh per MW; negative estimates count as zero
+    path = tempname() * ".csv"
+    CSV.write(path, DataFrame(zone=PRICE_ZONES, slope_eur_per_mwh_per_gw=[10.0, -1.0, 0.0, 5.0, 2.0]))
+    @test neighbour_slopes(d, path, 0.5) ≈ 0.5 .* [10.0, 0.0, 0.0, 5.0, 2.0] .* 1.08 ./ 1000
+    @test neighbour_slopes(d, path, 0.0) == zeros(Z)
+end
