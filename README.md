@@ -8,7 +8,7 @@
 - **Day-ahead arbitrage is worth €45–59k per MW a year to a 1 MW / 2 MWh battery in 2023–2025 with perfect foresight; about 70% of that is reachable with information available at gate closure.** Carrying energy across midnight adds 7–21%; the 15-minute market adds 18% in theory but only 6% with a naive forecast.
 - **A better price forecast is worth what it gets right about the shape of the day, not its MAE.** LightGBM lifts the reachable share from 70% to 79% (83% with a rolling horizon); within-day rank correlation explains lost value far better than MAE.
 - **For the first MW, a battery that also sells aFRR capacity to RTE earns 4.5 to 7.6 times its day-ahead-only revenue** (2024–2026, ENTSO-E prices, RTE's rules for how long it must hold full activation), but the market is small (under 1 GW each way) and already saturating: prices fell from 42 to 10 EUR/MW/h upward between September 2024 and November 2026.
-- **In a least-cost 2035 French system, keeping the existing 61.4 GW nuclear fleet is cheapest in every weather year and trade setting tested, and no batteries are built:** energy arbitrage alone pays a 2-hour battery a fifth to a third of its cost. Real French batteries earn most of their revenue from balancing reserves.
+- **In a least-cost 2035 French system, keeping the existing 61.4 GW nuclear fleet is cheapest in every weather year and trade setting tested, and batteries are not built for energy alone:** arbitrage pays a 2-hour battery a fifth to a third of its cost. They appear only when the system must hold more reserve than its hydro can (3 GW or more each way), as one-hour batteries.
 
 | | 2025 (latest full year) |
 |---|---|
@@ -60,7 +60,7 @@ A least-cost model of the French power system in 2035 (580 TWh of demand), hourl
 
 - Keeping the existing 61.4 GW nuclear fleet is least cost in all three weather years (2023–2025) and three neighbour-response settings; 60 GW costs 0.9–1.5% more, 70 GW 14–16% more.
 - How neighbours react changes the rest of the mix: from price-taker to the estimated response, imports halve (104 → 52 TWh) and about 17 GW more onshore wind is built.
-- A battery would earn 24–41k USD/MW/yr from energy arbitrage with trade, against about 134k of annual cost, so none is built.
+- A battery would earn 24–41k USD/MW/yr from energy arbitrage with trade, against about 134k of annual cost, so none is built without a reserve requirement.
 - **Adding a reserve requirement (v4):** at today's 1 GW each way, lakes and pumped storage cover it and still no battery is built. At 3 GW, 0.3–1.6 GW of one-hour batteries appear; at 6 GW, 3.3–4.7 GW. System cost rises by at most 2.2%.
 
 **Details:** [docs/results_phase3.md](docs/results_phase3.md) (tables by nuclear level, weather years, neighbour slopes, Posy2 cross-check, reserve requirement). Model: [docs/model.md](docs/model.md).
