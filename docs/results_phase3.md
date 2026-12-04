@@ -51,4 +51,27 @@ What v3 says:
 
 **Cross-check with NEA's Posy2.jl.** The same 2035 system (2024 weather, price-taker neighbours) was rebuilt with Posy2's component builders ([`julia/posy/cross_check.jl`](../julia/posy/cross_check.jl), Julia 1.12) and solved for four nuclear levels. With identical conventions, total costs agree to within 2 × 10⁻⁶ and capacities match ([`results/posy_cross_check.csv`](../results/posy_cross_check.csv)). Getting there exposed one real modelling difference: our default model is 0.2–0.4% cheaper because Nosy (the layer under Posy2) treats a flow as linear between hourly steps, so a cross-border flow is priced at the average of two neighbouring hourly prices, which removes part of the arbitrage value. In test runs without trade (80 GW of nuclear), the two tools agreed to within 3 × 10⁻⁶ from the start. Details in [`docs/model.md`](model.md).
 
+
+## v4: does a reserve requirement get batteries built?
+
+Every hour the system must now hold $R$ GW of upward and $R$ GW of downward reserve, which batteries, pumped storage, lakes and (in the first case) nuclear and gas plants running at the time can provide. Batteries must be able to sustain full activation for one hour ([`model.md`](model.md), v4). Main case: 2035 demand with trade, 2024 weather, estimated neighbour slope, 61.37 GW of nuclear. Today RTE buys 0.66–0.87 GW of aFRR in each direction.
+
+| Requirement (GW each way) | Who can provide | Batteries built (GW / GWh) | System cost (USD/MWh) | Mean reserve price, up / down (USD/MW/h) | Hours with a reserve price, up / down |
+|---|---|---|---|---|---|
+| 0 | | 0 | 46.53 | | |
+| 1 | storage, lakes, thermal | 0 | 46.59 | 4.7 / 0.0 | 1,348 / 0 |
+| 3 | storage, lakes, thermal | 0.32 / 0.35 | 46.82 | 6.4 / 4.8 | 1,768 / 1,126 |
+| 6 | storage, lakes, thermal | 3.30 / 3.57 | 47.34 | 6.5 / 4.9 | 1,802 / 1,259 |
+| 1 | storage and lakes only | 0 | 46.68 | 4.4 / 6.5 | 1,296 / 1,931 |
+| 3 | storage and lakes only | 1.55 / 1.68 | 47.02 | 4.7 / 6.6 | 1,373 / 2,213 |
+| 6 | storage and lakes only | 4.66 / 5.05 | 47.54 | 4.8 / 6.8 | 1,458 / 2,538 |
+
+Source: [`results/reserve_scenarios.csv`](../results/reserve_scenarios.csv) (one file per run in [`results/reserves/`](../results/reserves/)), which also lists who holds the reserve.
+
+- **At today's requirement (1 GW), no batteries are built.** Lakes and pumped storage already have the headroom: lakes hold about 3 GW of upward reserve on average, because they rarely run at full power.
+- **Batteries appear once the requirement exceeds what hydro can cover:** 0.3–1.6 GW at 3 GW, 3.3–4.7 GW at 6 GW. They are about one-hour batteries (1.08 GWh per GW, the minimum to sustain one hour of activation), built for reserve, not for arbitrage.
+- **Nuclear and gas provide downward reserve but no upward reserve.** Holding upward room means running below available capacity, and that lost energy costs more than a battery.
+- **Reserve is cheap in this model.** The mean reserve price is 4–7 USD/MW/h, and it is zero in most hours. That is far below the monthly averages of 9–54 EUR/MW/h paid in France's aFRR auction in 2025 (`results/afrr_inputs.csv`). The model has perfect foresight, no unit commitment, no ramping limits and treats all hydro headroom as available, so it understates what reserve costs. The real auction also prices risk and the small number of qualified providers.
+- **Holding up to 6 GW each way raises system cost by at most 2.2%** (46.53 to 47.54 USD/MWh), and keeping the existing nuclear fleet is unchanged (nuclear was fixed at 61.37 GW in these runs).
+
 [Back to the README](../README.md)

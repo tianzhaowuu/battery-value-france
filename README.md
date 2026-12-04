@@ -59,8 +59,9 @@ A least-cost model of the French power system in 2035 (580 TWh of demand), hourl
 - Keeping the existing 61.4 GW nuclear fleet is least cost in all three weather years (2023–2025) and three neighbour-response settings; 60 GW costs 0.9–1.5% more, 70 GW 14–16% more.
 - How neighbours react changes the rest of the mix: from price-taker to the estimated response, imports halve (104 → 52 TWh) and about 17 GW more onshore wind is built.
 - A battery would earn 24–41k USD/MW/yr from energy arbitrage with trade, against about 134k of annual cost, so none is built.
+- **Adding a reserve requirement (v4):** at today's 1 GW each way, lakes and pumped storage cover it and still no battery is built. At 3 GW, 0.3–1.6 GW of one-hour batteries appear; at 6 GW, 3.3–4.7 GW. System cost rises by at most 2.2%.
 
-**Details:** [docs/results_phase3.md](docs/results_phase3.md) (tables by nuclear level, weather years, neighbour slopes, Posy2 cross-check). Model: [docs/model.md](docs/model.md).
+**Details:** [docs/results_phase3.md](docs/results_phase3.md) (tables by nuclear level, weather years, neighbour slopes, Posy2 cross-check, reserve requirement). Model: [docs/model.md](docs/model.md).
 
 ## Assumptions and limitations
 
@@ -105,9 +106,10 @@ julia --project=julia julia/scripts/run_scenarios.jl 2023 2035_trade 1
 julia --project=julia julia/scripts/run_scenarios.jl 2025 2035_trade 1
 julia --project=julia julia/scripts/run_scenarios.jl 2024 2035_no_trade
 julia --project=julia julia/scripts/run_scenarios.jl 2024 2024_trade 1
+julia --project=julia julia/scripts/run_reserves.jl 3 thermal    # results/reserves/*.csv; also 0, 1, 6 GW and storage_only (about 20 min each)
 julia +1.12 --project=julia/posy -e "using Pkg; Pkg.instantiate()"
 julia +1.12 --project=julia/posy julia/posy/cross_check.jl  # results/posy_cross_check.csv (about 30 min)
-python scripts/make_figures.py         # results/fig_*.png, results/capacity_scenarios.csv
+python scripts/make_figures.py         # results/fig_*.png, results/capacity_scenarios.csv, results/reserve_scenarios.csv
 ```
 
 Raw data is downloaded on first run and cached in `data/raw/` (not committed).
