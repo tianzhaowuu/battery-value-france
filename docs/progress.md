@@ -193,3 +193,12 @@
 **Next**
 - Push after the user's OK. Possible: nuclear free with reserves, unit commitment, other weather years.
 
+## 2026-12-04 — Session 5 (cont.): aFRR holding time and revenue figure
+
+**Done**
+- RTE rules read (pypdf on the downloaded PDFs): the aFRR storage certification template (draft, 7 April 2025) has no fixed duration; the battery must deliver over the whole programming period and can only rebalance through programming (programming step + neutralisation delay). CRE 2025-198: neutralisation delay stays 60 min until January 2029. Programming step 1 h -> 15 min on 27 January 2026 (Modo). Base case H = 2 h before, 1.25 h after ("rules" in `run_afrr.py`).
+- `fig_revenue_stack.png`: day-ahead only vs day-ahead + aFRR (2025, 2026) vs the Modo/Solmeria benchmark; in the README.
+
+**Findings**
+- Rules case: 284k (2024 H2), 273k (2025), 328k (2026) EUR/MW/yr; aFRR capacity 287k in 2026 vs benchmark 192k.
+

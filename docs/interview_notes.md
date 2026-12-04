@@ -26,7 +26,7 @@ Not 1 MW. For a fleet, I estimated how the day-ahead price moves with residual l
 Mostly not. A market benchmark reported by Solmeria (2026) puts aFRR capacity and energy at about 75% of a 2-hour battery's gross revenue and day-ahead at about 16%. This project models the day-ahead part. Reserve markets are small (about 750 MW of aFRR need), so they saturate first as the fleet grows.
 
 **So what is aFRR worth in your model?**
-I added aFRR capacity to the daily MILP: upward and downward reserve as variables, power headroom around the day-ahead position, and enough stored energy to sustain full activation for H hours. With ENTSO-E prices and D-1 prices as forecasts, the battery earns 270–560k €/MW/yr, 3.7 to 15 times its day-ahead-only revenue, and mostly stops arbitraging. The answer depends on H, which I could not verify: H = 2 h gives 212k of aFRR revenue in 2026, close to a market benchmark of 192k, while H = 1 h gives 338k. It is the value of the first MW: RTE buys under 1 GW each way, and prices fell from 42 to 10 EUR/MW/h upward between September 2024 and November 2026.
+I added aFRR capacity to the daily MILP: upward and downward reserve as variables, power headroom around the day-ahead position, and enough stored energy to sustain full activation for H hours. With ENTSO-E prices and D-1 prices as forecasts, the battery earns 270–330k €/MW/yr, 4.5 to 7.6 times its day-ahead-only revenue. The answer depends on H. RTE's rules give no fixed duration: a battery can only correct its charge through a new schedule, which takes effect after the 60-minute neutralisation delay and the next programming step. That gives 2 h until January 2026 and 1.25 h after the move to 15-minute steps. The model's 2026 aFRR capacity revenue (287k) is a third above a market benchmark (192k), because it ignores availability, fees and rejected bids. It is the value of the first MW: RTE buys under 1 GW each way, and prices fell from 42 to 10 EUR/MW/h upward between September 2024 and November 2026.
 
 **How did you know the units of the ENTSO-E aFRR price?**
 The document gives none. The raw series dropped by a factor of 2 to 3 exactly when the market time unit went from 30 to 15 minutes on 1 January 2025. That only makes sense if the price is per MW and per time unit. Converted to EUR/MW/h, the series is smooth, and January 2026 matches a published figure.
@@ -81,7 +81,7 @@ One zone with no internal grid. No unit commitment or ramping. No reserves. Dema
 
 ## What would you do next?
 
-1. Pin down the aFRR holding time from RTE's rules, add activation energy, and model the fleet's effect on aFRR prices.
+1. Add activation energy and availability, and model the fleet's effect on aFRR prices.
 2. Add unit commitment and ramping limits, so that the model prices reserve closer to the real auction.
 3. Model the neighbours as their own zones instead of a price curve.
 4. Speed up the capacity runs (representative days or warm starts) to allow more weather years.

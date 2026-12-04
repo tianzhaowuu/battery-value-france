@@ -201,3 +201,37 @@ def capacity_robustness(df: pd.DataFrame, out: Path, case: str = "2035_trade") -
     fig.tight_layout()
     fig.savefig(out, dpi=200)
     plt.close(fig)
+
+
+STACK = [("day_ahead", "Day-ahead arbitrage", COLORS["perfect_foresight"]),
+         ("afrr_capacity", "aFRR capacity (up + down)", COLORS["persistence"]),
+         ("afrr_energy", "aFRR energy", COLORS["greedy"]),
+         ("other", "FCR and intraday", "#a3a29d")]
+
+
+def revenue_stack(bars: pd.DataFrame, out: Path) -> None:
+    """Horizontal stacked bars of revenue by stream (k EUR per MW-year), one bar per row of `bars`."""
+    fig, (ax,) = _figure(height=4.0)
+    y = np.arange(len(bars))[::-1]
+    left = np.zeros(len(bars))
+    for key, label, color in STACK:
+        v = bars[key].fillna(0).to_numpy()
+        ax.barh(y, v, left=left, height=0.6, color=color, edgecolor=SURFACE, linewidth=2, label=label)
+        for yi, li, vi in zip(y, left, v):
+            if vi >= 25:
+                ax.text(li + vi / 2, yi, f"{vi:,.0f}", ha="center", va="center", fontsize=8.5, color="white")
+        left += v
+    for yi, total in zip(y, left):
+        ax.text(total + 4, yi, f"€{total:,.0f}k", va="center", fontsize=9, color=INK)
+    ax.set_yticks(y, bars["label"], fontsize=9, color=INK)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color=GRID, linewidth=0.8)
+    ax.set_xlabel("Revenue, k€ per MW and year", color=INK_2, fontsize=9)
+    ax.set_xlim(0, left.max() * 1.15)
+    fig.suptitle("Where a 1 MW / 2 MWh battery's revenue comes from in France", x=0.02, ha="left",
+                 fontsize=11, color=INK)
+    fig.legend(*ax.get_legend_handles_labels(), frameon=False, fontsize=8.5, ncol=4, loc="lower left",
+               bbox_to_anchor=(0.02, 0.0), labelcolor=INK)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.savefig(out, dpi=200)
+    plt.close(fig)

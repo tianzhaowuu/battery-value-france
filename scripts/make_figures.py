@@ -17,7 +17,7 @@ import pandas as pd
 from bvf.battery import BatteryParams, optimise_day
 from bvf.data import load_energy_charts
 from bvf.plots import (accuracy_vs_value, capacity_robustness, capacity_scenarios, cumulative_revenue,
-                       monthly_revenue, typical_day)
+                       monthly_revenue, revenue_stack, typical_day)
 from bvf.timeutils import clean_prices, split_days
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
@@ -52,6 +52,22 @@ def main() -> None:
         scen.to_csv(RESULTS / "capacity_scenarios.csv", index=False)
         capacity_scenarios(scen, RESULTS / "fig_capacity_scenarios.png")
         capacity_robustness(scen, RESULTS / "fig_capacity_robustness.png")
+    afrr_path = RESULTS / "afrr_by_year.csv"
+    if afrr_path.exists():
+        a = pd.read_csv(afrr_path, dtype={"hold_hours": str})
+        a = a[a["strategy"] == "persistence"].set_index(["year", "hold_hours"])
+        rows = [{"label": "2025, day-ahead only\n(this project)", "day_ahead": a.loc[(2025, "none"), "day_ahead_eur_per_mw_year"]}]
+        for year, name in ((2025, "2025"), (2026, "2026 Jan-Nov")):
+            r = a.loc[(year, "rules")]
+            rows.append({"label": f"{name}, day-ahead + aFRR\n(this project)", "day_ahead": r["day_ahead_eur_per_mw_year"],
+                         "afrr_capacity": r["afrr_up_eur_per_mw_year"] + r["afrr_down_eur_per_mw_year"]})
+        bars = pd.DataFrame(rows, columns=["label", "day_ahead", "afrr_capacity", "afrr_energy", "other"])
+        bars[["day_ahead", "afrr_capacity"]] /= 1000
+        # Market benchmark: Modo Energy, 2 h battery, 12 months to autumn 2026, as reported by Solmeria (2026);
+        # gross k EUR/MW (README, phase 1 details). Intraday (4) and FCR (24) are shown together.
+        bars.loc[len(bars)] = {"label": "Market benchmark,\n12 months to autumn 2026", "day_ahead": 54.0,
+                               "afrr_capacity": 192.0, "afrr_energy": 54.0, "other": 28.0}
+        revenue_stack(bars, RESULTS / "fig_revenue_stack.png")
     reserve_runs = sorted((RESULTS / "reserves").glob("*.csv"))
     if reserve_runs:
         # One file per (requirement, providers) from julia/scripts/run_reserves.jl
