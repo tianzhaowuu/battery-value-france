@@ -7,7 +7,7 @@
 **In short**
 - **Day-ahead arbitrage is worth €45–59k per MW a year to a 1 MW / 2 MWh battery in 2023–2025 with perfect foresight; about 70% of that is reachable with information available at gate closure.** Carrying energy across midnight adds 7–21%; the 15-minute market adds 18% in theory but only 6% with a naive forecast.
 - **A better price forecast is worth what it gets right about the shape of the day, not its MAE.** LightGBM lifts the reachable share from 70% to 79% (83% with a rolling horizon); within-day rank correlation explains lost value far better than MAE.
-- **For the first MW, a battery that also sells aFRR capacity to RTE earns 3.7 to 15 times its day-ahead-only revenue** (2024–2026, ENTSO-E prices), but the market is small (under 1 GW each way) and already saturating: prices fell from 42 to 10 EUR/MW/h upward between September 2024 and November 2026.
+- **For the first MW, a battery that also sells aFRR capacity to RTE earns 4.5 to 7.6 times its day-ahead-only revenue** (2024–2026, ENTSO-E prices, RTE's rules for how long it must hold full activation), but the market is small (under 1 GW each way) and already saturating: prices fell from 42 to 10 EUR/MW/h upward between September 2024 and November 2026.
 - **In a least-cost 2035 French system, keeping the existing 61.4 GW nuclear fleet is cheapest in every weather year and trade setting tested, and no batteries are built:** energy arbitrage alone pays a 2-hour battery a fifth to a third of its cost. Real French batteries earn most of their revenue from balancing reserves.
 
 | | 2025 (latest full year) |
@@ -31,7 +31,9 @@ A 1 MW / 2 MWh battery (90% round trip, 4 €/MWh degradation cost) trading only
 
 €/MW/yr. With a naive forecast, a greedy heuristic earns as much as the MILP: the forecast, not the optimiser, is the bottleneck. A fleet the size of today's French batteries (1.6 GW) would earn about a third less per MW from day-ahead arbitrage.
 
-**Adding aFRR capacity.** When the same battery can also sell upward and downward aFRR capacity in RTE's daily auction, it earns 270–560k €/MW/yr with D-1 prices as forecasts, against 37–73k from day-ahead alone, and mostly stops arbitraging. The result depends on how long the battery must sustain full activation ($H$, 0.5–2 h, not verified) and is the value for one MW in a market of under 1 GW.
+**Adding aFRR capacity.** When the same battery can also sell upward and downward aFRR capacity in RTE's daily auction, it earns 270–330k €/MW/yr with D-1 prices as forecasts, against 37–73k from day-ahead alone. How long it must sustain full activation follows from RTE's programming rules: 2 h until January 2026, 1.25 h since the move to 15-minute steps. It is the value for one MW in a market of under 1 GW, and above a market benchmark mainly because the model ignores availability, fees and rejected bids.
+
+![Revenue by stream](results/fig_revenue_stack.png)
 
 **Details:** [docs/results_phase1.md](docs/results_phase1.md) (rolling horizon, 15-minute resolution, fleet price impact, revenue stack, aFRR, sensitivity, LP vs MILP).
 
@@ -68,7 +70,7 @@ A least-cost model of the French power system in 2035 (580 TWh of demand), hourl
 All sources are in [`docs/assumptions.md`](docs/assumptions.md).
 
 - **Price-taker** in the main results: a single 1 MW battery does not move prices. A fleet the size of today's French batteries would earn about 30–34% less per MW from day-ahead arbitrage in 2024–2025 (see the price-taker check in [docs/results_phase1.md](docs/results_phase1.md)).
-- **Day-ahead only** in the main results. aFRR capacity is added as an extension with a simplified model (no activation energy, holding time not verified, price-taker in a small market); no FCR, intraday or capacity-mechanism revenue; no grid fees or taxes.
+- **Day-ahead only** in the main results. aFRR capacity is added as an extension with a simplified model (no activation energy, holding time inferred from RTE's programming rules, price-taker in a small market); no FCR, intraday or capacity-mechanism revenue; no grid fees or taxes.
 - Degradation cost 4 €/MWh of charge + discharge throughput, after Schaurecker et al., *Applied Energy* (2026), [arXiv:2504.06932](https://arxiv.org/abs/2504.06932).
 - Round-trip efficiency 90%, SOC limits 0–100%, no daily cycle cap.
 - The rolling-horizon terminal value is a simple heuristic; a different choice would shift the rolling results somewhat.

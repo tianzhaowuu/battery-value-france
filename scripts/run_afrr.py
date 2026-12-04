@@ -22,8 +22,14 @@ from bvf.timeutils import MARKET_TZ, clean_prices, split_days
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
-HOLD_HOURS = (0.5, 1.0, 2.0)
-BASE_HOLD = 1.0
+HOLD_HOURS = (0.5, 1.0, 2.0, "rules")
+# "rules": time to change a battery's set point through RTE's programming process (docs/assumptions.md):
+# 60 min neutralisation delay + one programming step (1 h until 26 January 2026, 15 min from 27 January 2026).
+GATE_15MIN = pd.Timestamp("2026-01-27")
+
+
+def rules_hold_hours(day: pd.Timestamp) -> float:
+    return 1.0 + (0.25 if day >= GATE_15MIN else 1.0)
 
 
 def main() -> None:
@@ -57,11 +63,12 @@ def main() -> None:
         for strategy, f_lam, f_up, f_down in (("perfect_foresight", lam, up, down),
                                               ("persistence", fc_lam, *fc_res)):
             da = optimise_day(f_lam, dt, params)
-            rows.append(base | {"strategy": strategy, "afrr": False, "hold_hours": np.nan,
+            rows.append(base | {"strategy": strategy, "afrr": False, "hold_hours": "none",
                                 "day_ahead_eur": settle(da, lam, params), "afrr_up_eur": 0.0, "afrr_down_eur": 0.0,
                                 "reserve_up_mw": 0.0, "reserve_down_mw": 0.0})
             for h in HOLD_HOURS:
-                s = optimise_day_afrr(f_lam, f_up, f_down, dt, params, hold_hours=h)
+                hh = rules_hold_hours(day) if h == "rules" else h
+                s = optimise_day_afrr(f_lam, f_up, f_down, dt, params, hold_hours=hh)
                 r = settle_afrr(s, lam, up, down, params)
                 rows.append(base | {"strategy": strategy, "afrr": True, "hold_hours": h,
                                     "day_ahead_eur": r["day_ahead_eur"], "afrr_up_eur": r["afrr_up_eur"],
@@ -77,7 +84,8 @@ def main() -> None:
     daily.round(4).to_csv(RESULTS / "afrr_daily.csv", index=False)
 
     keys = ["year", "strategy", "afrr", "hold_hours"]
-    g = daily.fillna({"hold_hours": 0}).groupby(keys).agg(
+    daily["hold_hours"] = daily["hold_hours"].astype(str)
+    g = daily.groupby(keys).agg(
         days=("total_eur", "size"), day_ahead=("day_ahead_eur", "sum"), afrr_up=("afrr_up_eur", "sum"),
         afrr_down=("afrr_down_eur", "sum"), total=("total_eur", "sum"),
         reserve_up_mw=("reserve_up_mw", "mean"), reserve_down_mw=("reserve_down_mw", "mean"))
