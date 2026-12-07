@@ -1,6 +1,6 @@
 # Progress log
 
-## 2026-12-01 — Session 1: environment (step 0)
+## 2026-12-01 — environment (step 0)
 
 **Done**
 - Installed Git 2.56.1, GitHub CLI 2.106.0, VS Code 1.148.0 (winget, user scope).
@@ -16,7 +16,7 @@
 
 - Verified and documented in `docs/assumptions.md`: 15-min day-ahead MTU from delivery day 2025-10-01; ENTSO-E API access procedure; Energy-Charts FR prices work without a key (DST days 23/25 periods confirmed) but can be slow.
 
-- `docs/model.md` agreed with defaults (SOC 0–100%, degradation cost on charge + discharge throughput, no cycle cap). Degradation cost temporarily 0 until a sourced value is found.
+- `docs/model.md` defaults fixed (SOC 0–100%, degradation cost on charge + discharge throughput, no cycle cap). Degradation cost temporarily 0 until a sourced value is found.
 - Implemented `timeutils.py`, `battery.py` (LP/MILP), `data.py` (Energy-Charts, monthly cache); 23 tests pass.
 - Downloaded FR prices 2023-01-01 to 2025-11-30 (29,955 values, no NaN or duplicates; all 1,065 days complete).
 - `scripts/compare_lp_milp.py` → `results/lp_vs_milp_by_year.csv`. Every simultaneous charge/discharge period in the LP is at a negative price or exactly 0 €/MWh; the 17 at 0 €/MWh are ties (no gain), not real burning.
@@ -38,7 +38,7 @@
 - Fixed a crash: numpy matrix products crashed with MKL 2026 on this machine (Windows fatal exception 0xc06d007f); switched the env to OpenBLAS and pinned it in `environment.yml`. Solver results are unaffected (HiGHS does not use numpy BLAS).
 
 
-## 2026-12-01 — Session 1 (cont.): phase 1 extensions
+## 2026-12-01 — phase 1 extensions
 
 **Done**
 - Extended data to 2026-11-30 (Energy-Charts has no prices for 2026-11-21; that day and the next are skipped).
@@ -57,7 +57,7 @@
 - `docs/cv_lines.md` and `docs/interview_notes.md`.
 - Phase 2: price forecasting (and use the rolling horizon in phase 2 backtests).
 
-## 2026-12-02 — Session 2: price-taker check and revenue context
+## 2026-12-02 — price-taker check and revenue context
 
 **Done**
 - `load_eco2mix_hourly` (ODRÉ eCO2mix, consolidated + real-time), `bvf/price_impact.py` (within-day slope; fleet competitive equilibrium with tangent-linearised quadratic term), `scripts/estimate_price_impact.py`, 3 new tests.
@@ -73,7 +73,7 @@
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
 - Phase 2.
 
-## 2026-12-02 — Session 2 (cont.): phase 2 first results
+## 2026-12-02 — phase 2 first results
 
 **Done**
 - Information set for forecasting checked (`assumptions.md`): main model uses only past prices + calendar; RTE J-1 load forecast and ENTSO-E load/wind/solar forecasts excluded for now (look-ahead risk / unverified).
@@ -90,10 +90,10 @@
 - Rolling-horizon version of the forecast backtest (needs a D+1 forecast).
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
 
-## 2026-12-02 — Session 2 (cont.): phase 2 extensions
+## 2026-12-02 — phase 2 extensions
 
 **Done**
-- ENTSO-E API approved; key not yet in `.env` (user will add it). Wrote `load_entsoe` (monthly CSV cache, key read from `.env`) and `scripts/compare_price_sources.py` (hour-by-hour check of Energy-Charts vs ENTSO-E). **Both untested until the key is set.**
+- ENTSO-E API approved; key not yet in `.env`. Wrote `load_entsoe` (monthly CSV cache, key read from `.env`) and `scripts/compare_price_sources.py` (hour-by-hour check of Energy-Charts vs ENTSO-E). **Both untested until the key is set.**
 - `bvf/metrics.py`: shape MAE, within-day rank correlation, extreme-period hit rate (k = periods to fill the battery); 4 tests.
 - Load-forecast features (`LOAD_FEATURES`, aligned by UTC hour to avoid DST ambiguity; 1 test) and `run_forecast.py --load-source {rte_j1, entsoe}`; RTE J-1 (`prevision_j1`, ODRÉ) used as a labelled look-ahead sensitivity.
 - `run_forecast_backtest.py`: daily metrics, metric-vs-regret correlations, 48 h rolling horizon with forecasts (D+1 half repeats the forecast of D).
@@ -110,10 +110,10 @@
 - Optional: train on a shape-aware target (e.g. demeaned prices) and see if rank correlation improves.
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
 
-## 2026-12-02 — Session 3: ENTSO-E check, phase 3 start
+## 2026-12-02 — ENTSO-E check, phase 3 start
 
 **Done**
-- ENTSO-E key in `.env` (user). `compare_price_sources.py`: Energy-Charts = ENTSO-E on all 64,899 periods 2023-01..2026-11 (2026-11-21 missing in both). `.env` read with utf-8-sig (Notepad BOM).
+- ENTSO-E key added to `.env`. `compare_price_sources.py`: Energy-Charts = ENTSO-E on all 64,899 periods 2023-01..2026-11 (2026-11-21 missing in both). `.env` read with utf-8-sig (Notepad BOM).
 - Installed juliaup (winget) + Julia 1.13.4; `julia/` project with JuMP 1.32, HiGHS, CSV, DataFrames (Manifest committed). `pypdf` added to the bvf env (to read the NEA/EPRI PDF; not in environment.yml).
 - `julia/src/battery.jl` + 9 tests; `compare_battery.jl`: identical to Pyomo on 1,427 days. `docs/julia_primer.md`.
 - Phase 3 maths in `model.md`; inputs in `assumptions.md`; France costs transcribed to `config/costs_nea_cge2025.csv` (components add up to LCOE).
@@ -129,7 +129,7 @@
 - Posy2.jl cross-check (separate Julia environment to avoid dependency conflicts).
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
 
-## 2026-12-02 — Session 3 (cont.): phase 3 v2 and Posy2 cross-check
+## 2026-12-02 — phase 3 v2 and Posy2 cross-check
 
 **Done**
 - `scripts/prepare_trade_data.py`: ENTSO-E neighbour prices (BE, DE-LU, CH, IT-North, ES), total commercial schedules on six borders (incl. GB), offshore wind (B18) and capacity, eCO2mix pumped storage. Net exports add up to 89.1 TWh in 2024. Offshore has a 20-hour ENTSO-E gap (27–28 Dec 2024, filled linearly); December offshore is queried in two halves (entsoe-py concat bug).
@@ -145,7 +145,7 @@
 - Sensitivities: VoLL / scarcity price, weather year 2023, a trade limit (France as price-maker is out of scope; maybe cap net imports).
 - `docs/cv_lines.md`, `docs/interview_notes.md`.
 
-## 2026-12-03 — Session 4: phase 3 v3 (weather years, neighbours that react)
+## 2026-12-03 — phase 3 v3 (weather years, neighbours that react)
 
 **Done**
 - Currency fix: neighbour prices and the price cap were EUR used as USD. Now converted with the ECB annual average USD/EUR (fetched and cached by `prepare_trade_data.py`).
@@ -162,7 +162,7 @@
 **Next**
 - `docs/cv_lines.md`, `docs/interview_notes.md`; aFRR value (phase 1 extension); README cleanup.
 
-## 2026-12-03 — Session 4 (cont.): presentation and aFRR
+## 2026-12-03 — presentation and aFRR
 
 **Done**
 - GitHub Actions workflow (pytest via micromamba, Julia tests) and README badge (badge turns green after the first push).
@@ -176,10 +176,10 @@
 - Upward aFRR capacity price fell from 42 (Sep 2024) to 10 EUR/MW/h (Nov 2026).
 
 **Next**
-- Push (after the user's OK) and check that CI passes.
+- Push and check that CI passes.
 - Verify H in RTE's rules; activation energy; fleet effect on aFRR prices.
 
-## 2026-12-04 — Session 5: reserve requirement in the capacity model (v4)
+## 2026-12-04 — reserve requirement in the capacity model (v4)
 
 **Done**
 - Maths in model.md (v4): hourly up/down requirement R; providers: battery and pumped storage (power headroom, energy for 1 h of activation), lakes (headroom), nuclear and gas as spinning reserve (share of output, 5% / 10%), or a storage-and-lakes-only case.
@@ -191,9 +191,9 @@
 - Cost +2.2% at most.
 
 **Next**
-- Push after the user's OK. Possible: nuclear free with reserves, unit commitment, other weather years.
+- Push. Possible: nuclear free with reserves, unit commitment, other weather years.
 
-## 2026-12-04 — Session 5 (cont.): aFRR holding time and revenue figure
+## 2026-12-04 — aFRR holding time and revenue figure
 
 **Done**
 - RTE rules read (pypdf on the downloaded PDFs): the aFRR storage certification template (draft, 7 April 2025) has no fixed duration; the battery must deliver over the whole programming period and can only rebalance through programming (programming step + neutralisation delay). CRE 2025-198: neutralisation delay stays 60 min until January 2029. Programming step 1 h -> 15 min on 27 January 2026 (Modo). Base case H = 2 h before, 1.25 h after ("rules" in `run_afrr.py`).
