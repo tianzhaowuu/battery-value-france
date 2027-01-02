@@ -54,7 +54,6 @@
 
 **Next**
 - ENTSO-E API access (requested via project chat); switch the primary source when the key arrives and check prices match Energy-Charts.
-- `docs/cv_lines.md` and `docs/interview_notes.md`.
 - Phase 2: price forecasting (and use the rolling horizon in phase 2 backtests).
 
 ## 2026-12-02 — price-taker check and revenue context
@@ -70,7 +69,6 @@
 
 **Next**
 - ENTSO-E key → switch data source and cross-check.
-- `docs/cv_lines.md`, `docs/interview_notes.md`.
 - Phase 2.
 
 ## 2026-12-02 — phase 2 first results
@@ -88,7 +86,6 @@
 - Shape-aware evaluation metric (e.g. rank correlation within the day, top/bottom-k hit rate) and possibly a shape-focused training target.
 - Add fundamentals with verified publication times (ENTSO-E load forecast once the key arrives); labelled look-ahead sensitivity with RTE J-1.
 - Rolling-horizon version of the forecast backtest (needs a D+1 forecast).
-- `docs/cv_lines.md`, `docs/interview_notes.md`.
 
 ## 2026-12-02 — phase 2 extensions
 
@@ -108,7 +105,6 @@
 **Next**
 - When the key is in `.env`: `python scripts/compare_price_sources.py`, then `python scripts/run_forecast.py --load-source entsoe`.
 - Optional: train on a shape-aware target (e.g. demeaned prices) and see if rank correlation improves.
-- `docs/cv_lines.md`, `docs/interview_notes.md`.
 
 ## 2026-12-02 — ENTSO-E check, phase 3 start
 
@@ -127,7 +123,6 @@
 - ENTSO-E load-forecast model (running), then README phase 2 update.
 - Phase 3 v2: offshore wind profile (ENTSO-E actual generation per type), interconnection (at least a simple import/export with neighbours' prices or a capacity limit), pumped storage (sourced), 2035 demand (RTE Bilan prévisionnel, to verify), battery power/energy cost split (NREL ATB spreadsheet or Cole et al. 2025), VoLL / scarcity sensitivity, weather year 2023.
 - Posy2.jl cross-check (separate Julia environment to avoid dependency conflicts).
-- `docs/cv_lines.md`, `docs/interview_notes.md`.
 
 ## 2026-12-02 — phase 3 v2 and Posy2 cross-check
 
@@ -143,7 +138,6 @@
 
 **Next**
 - Sensitivities: VoLL / scarcity price, weather year 2023, a trade limit (France as price-maker is out of scope; maybe cap net imports).
-- `docs/cv_lines.md`, `docs/interview_notes.md`.
 
 ## 2026-12-03 — phase 3 v3 (weather years, neighbours that react)
 
@@ -160,14 +154,13 @@
 - Battery value with trade 24-41k USD/MW/yr, no trade 48-73k (73-84% from scarcity hours). No batteries built.
 
 **Next**
-- `docs/cv_lines.md`, `docs/interview_notes.md`; aFRR value (phase 1 extension); README cleanup.
+- aFRR value (phase 1 extension); README cleanup.
 
 ## 2026-12-03 — presentation and aFRR
 
 **Done**
 - GitHub Actions workflow (pytest via micromamba, Julia tests) and README badge (badge turns green after the first push).
 - README cut from 300 to about 125 lines: summary, key tables and figures first; full results moved to `docs/results_phase1.md`, `results_phase2.md`, `results_phase3.md`.
-- `docs/cv_lines.md` and `docs/interview_notes.md`.
 - aFRR extension (model.md extension E): `scripts/prepare_afrr_data.py` (ENTSO-E 17.1.B/C, aFRR, daily contracts, June 2024 to November 2026), `src/bvf/afrr.py` (+4 tests), `scripts/run_afrr.py` (~10 min). ENTSO-E prices are per MW and per market time unit (30 min until 2024, 15 min from 2025): converted to EUR/MW/h, evidence in assumptions.md.
 
 **Findings**
